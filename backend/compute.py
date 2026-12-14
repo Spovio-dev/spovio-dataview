@@ -1070,6 +1070,7 @@ def compute_serve_returns(
     rallies: pd.DataFrame | None,
     hits: pd.DataFrame,
     player: str,
+    player_frames: pd.DataFrame | None = None,
 ) -> dict:
     """Analyze serve and return metrics for a player."""
     empty = {
@@ -1078,6 +1079,9 @@ def compute_serve_returns(
             "avg_speed_kmh": 0.0,
             "max_speed_kmh": 0.0,
             "winners_pct": 0.0,
+            "first_serve_pct": 0.0,
+            "second_serve_count": 0,
+            "faults_detected": 0,
             "aiming": {"t_pct": 0, "body_pct": 0, "wall_pct": 0},
         },
         "returns": {
@@ -1142,11 +1146,51 @@ def compute_serve_returns(
     serve_avg_speed = round(float(np.mean(serve_speeds)) * 3.6, 1) if serve_speeds else 0.0
     serve_max_speed = round(float(np.max(serve_speeds)) * 3.6, 1) if serve_speeds else 0.0
     aim_total = aim_t + aim_body + aim_wall
+
+    # ---- 1st / 2nd serve detection (position-based) ----
+    # Compare server X position between truly consecutive rallies by the
+    # same server.  If the server stays on the same court side, an
+    # unrecorded fault occurred and this rally is a 2nd serve.
+    second_serve_count = 0
+    second_serve_rallies: set[int] = set()
+    if player_frames is not None and not player_frames.empty:
+        pf_all = player_frames.copy()
+        pf_all["frame"] = pd.to_numeric(pf_all["frame"], errors="coerce")
+        prev_server = None
+        prev_side = None
+        for _, rally in rallies.sort_values("start_frame").iterrows():
+            srv = rally["server"]
+            sf = _safe_float(rally.get("start_frame"))
+            nearby = pf_all[
+                (pf_all["player"] == srv)
+                & (pf_all["frame"] >= sf - 10)
+                & (pf_all["frame"] <= sf + 10)
+            ]
+            if nearby.empty:
+                prev_server = srv
+                prev_side = None
+                continue
+            x = nearby.iloc[0]["x_m"]
+            cur_side = "R" if x >= COURT_WIDTH / 2 else "L"
+            if srv == player and srv == prev_server and prev_side is not None and cur_side == prev_side:
+                second_serve_count += 1
+                second_serve_rallies.add(int(rally.get("rally", -1)))
+            prev_server = srv
+            prev_side = cur_side
+
+    faults_detected = second_serve_count
+    total_attempts = serve_total + faults_detected
+    first_serve_in = serve_total - second_serve_count
+    first_serve_pct = round(first_serve_in / max(total_attempts, 1) * 100, 1)
+
     serve_data = {
         "total": serve_total,
         "avg_speed_kmh": serve_avg_speed,
         "max_speed_kmh": serve_max_speed,
         "winners_pct": round(serve_winners / max(serve_total, 1) * 100, 1),
+        "first_serve_pct": first_serve_pct,
+        "second_serve_count": second_serve_count,
+        "faults_detected": faults_detected,
         "aiming": {
             "t_pct": round(aim_t / max(aim_total, 1) * 100, 1),
             "body_pct": round(aim_body / max(aim_total, 1) * 100, 1),
@@ -1358,7 +1402,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
         intens = compute_intensity(pf, rallies, p)
         sh = compute_shots(hits, p)
         contrib = compute_contribution(rallies, hits, p)
-        serve_ret = compute_serve_returns(rallies, hits, p)
+        serve_ret = compute_serve_returns(rallies, hits, p, pf)
         summ = compute_summary(pos, intens, sh, p)
 
         position_data[p] = {

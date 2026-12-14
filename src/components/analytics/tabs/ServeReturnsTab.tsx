@@ -16,6 +16,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
 
   const {
     serveCount, avgServeSpeed, maxServeSpeed, serveWinnersPct,
+    firstServePct, secondServeCount, faultsDetected,
     serveAiming, returnCount, returnErrorsPct, returnTypes
   } = useMemo(() => {
     if (data) {
@@ -26,6 +27,9 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
         avgServeSpeed: srv.avg_speed_kmh ?? 0,
         maxServeSpeed: srv.max_speed_kmh ?? 0,
         serveWinnersPct: srv.winners_pct ?? 0,
+        firstServePct: srv.first_serve_pct ?? 0,
+        secondServeCount: srv.second_serve_count ?? 0,
+        faultsDetected: srv.faults_detected ?? 0,
         serveAiming: srv.aiming ?? { t_pct: 33, body_pct: 34, wall_pct: 33 },
         returnCount: ret.total ?? 0,
         returnErrorsPct: ret.errors_pct ?? 0,
@@ -37,6 +41,9 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
       avgServeSpeed: 48,
       maxServeSpeed: 65,
       serveWinnersPct: 15,
+      firstServePct: 75,
+      secondServeCount: 3,
+      faultsDetected: 3,
       serveAiming: { t_pct: 40, body_pct: 35, wall_pct: 25 },
       returnCount: 16,
       returnErrorsPct: 18,
@@ -77,6 +84,59 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
           color="emerald"
         />
       </div>
+
+      {/* 1st / 2nd Serve Breakdown */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.05 }}
+        className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5"
+      >
+        <div className="flex items-center gap-2 mb-4">
+          <Shield className="w-4 h-4 text-primary" />
+          <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+            1er / 2ème Service
+          </h3>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <div className="bg-emerald-500/10 rounded-xl p-4 text-center">
+            <p className="text-2xl font-extrabold text-emerald-500">{firstServePct}%</p>
+            <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">1er Service In</p>
+          </div>
+          <div className="bg-amber-500/10 rounded-xl p-4 text-center">
+            <p className="text-2xl font-extrabold text-amber-500">{secondServeCount}</p>
+            <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">2ème Services</p>
+          </div>
+          <div className="bg-rose-500/10 rounded-xl p-4 text-center">
+            <p className="text-2xl font-extrabold text-rose-500">{faultsDetected}</p>
+            <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Fautes</p>
+          </div>
+        </div>
+        <div className="mt-3">
+          <div className="flex justify-between text-xs mb-1">
+            <span className="text-muted-foreground font-medium">Taux 1er service</span>
+            <span className="font-bold">{firstServePct}%</span>
+          </div>
+          <div className="h-3 bg-muted/50 rounded-full overflow-hidden flex">
+            <motion.div
+              initial={{ width: 0 }}
+              animate={{ width: `${firstServePct}%` }}
+              transition={{ duration: 0.8, delay: 0.2 }}
+              className="h-full bg-emerald-500 rounded-l-full"
+            />
+            <motion.div
+              initial={{ width: 0 }}
+              animate={{ width: `${100 - firstServePct}%` }}
+              transition={{ duration: 0.8, delay: 0.4 }}
+              className="h-full bg-amber-500 rounded-r-full"
+            />
+          </div>
+          <div className="flex justify-between text-[10px] mt-1">
+            <span className="text-emerald-500 font-semibold">1er service</span>
+            <span className="text-amber-500 font-semibold">2ème service</span>
+          </div>
+        </div>
+      </motion.div>
 
       {/* Serve Aiming */}
       <motion.div
