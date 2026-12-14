@@ -355,7 +355,7 @@ function CourtSVG({ orientation, blobs, ballLandings }: CourtSVGProps) {
   );
 }
 
-export function Heatmap({ player }: HeatmapProps) {
+export function Heatmap({ player, analyticsData }: HeatmapProps) {
   const { matchId } = useParams<{ matchId?: string }>();
   const [orientation, setOrientation] = useState<'vertical' | 'horizontal'>(() => {
     if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
@@ -383,9 +383,38 @@ export function Heatmap({ player }: HeatmapProps) {
     return generatePlayerHeatmap(seed, player?.position);
   }, [matchId, player?.id, player?.name, player?.position]);
 
+  const playerId = player?.playerId || `J${player?.id || 1}`;
+  const realPos = analyticsData?.position?.[playerId];
+  const realSummary = analyticsData?.summary?.[playerId];
+
+  const displayData = useMemo(() => {
+    if (realPos?.shot_status) {
+      const ss = realPos.shot_status;
+      const zones = [
+        { label: "Rebond au sol", pct: ss.rebond_sol ?? 0, color: "#38BDF8", delta: "" },
+        { label: "Retour direct", pct: ss.retour_direct ?? 0, color: "#10B981", delta: "" },
+        { label: "Balle au filet", pct: ss.balle_au_filet ?? 0, color: "#EF4444", delta: "" },
+        { label: "Directe vitre", pct: ss.directe_vitre ?? 0, color: "#F59E0B", delta: "" },
+      ];
+      const validPct = realPos.valid_pct ?? 84;
+      return {
+        zones,
+        baselineRatio: validPct,
+        netRatio: 100 - validPct,
+      };
+    }
+    return {
+      zones: heatmapData.zones,
+      baselineRatio: heatmapData.baselineRatio,
+      netRatio: heatmapData.netRatio,
+    };
+  }, [realPos, heatmapData]);
+
+  const perfScore = realSummary?.overall_score ?? realPos?.performance_score ?? player?.performanceScore ?? 72;
+
   const speedVal = player?.maxSpeed ? `${player.maxSpeed}` : "18.5";
   const shotsVal = player?.shots ? `${player.shots}` : "156";
-  const perfVal = player?.performanceScore ? `${player.performanceScore}` : "72";
+  const perfVal = `${perfScore}`;
 
   const quickStats = [
     { label: "Frappes", value: shotsVal, unit: "" },
@@ -486,7 +515,7 @@ export function Heatmap({ player }: HeatmapProps) {
               </span>
             </div>
             <div className="flex flex-col gap-3">
-              {heatmapData.zones.map((z) => (
+              {displayData.zones.map((z) => (
                 <div key={z.label} className="flex flex-col gap-1">
                   <div className="flex items-baseline justify-between text-xs">
                     <span className="text-muted-foreground text-[11px]">{z.label}</span>
@@ -521,13 +550,13 @@ export function Heatmap({ player }: HeatmapProps) {
                 Balles Valides vs Fautes
               </span>
               <span className="text-xs font-mono text-muted-foreground">
-                {heatmapData.baselineRatio}% valides
+                {displayData.baselineRatio}% valides
               </span>
             </div>
             <div className="flex h-2.5 w-full rounded-full overflow-hidden gap-0.5">
               <div
                 style={{
-                  width: `${heatmapData.baselineRatio}%`,
+                  width: `${displayData.baselineRatio}%`,
                   backgroundColor: "#10B981",
                   boxShadow: "0 0 8px #10B98166",
                   borderRadius: "4px 0 0 4px",
@@ -535,7 +564,7 @@ export function Heatmap({ player }: HeatmapProps) {
               />
               <div
                 style={{
-                  width: `${heatmapData.netRatio}%`,
+                  width: `${displayData.netRatio}%`,
                   backgroundColor: "#EF4444",
                   boxShadow: "0 0 8px #EF444466",
                   borderRadius: "0 4px 4px 0",
@@ -544,11 +573,11 @@ export function Heatmap({ player }: HeatmapProps) {
             </div>
             <div className="flex justify-between text-[10px] font-mono">
               <div className="flex flex-col">
-                <span className="font-bold text-emerald-500">{heatmapData.baselineRatio}%</span>
+                <span className="font-bold text-emerald-500">{displayData.baselineRatio}%</span>
                 <span className="text-muted-foreground">Balles en jeu</span>
               </div>
               <div className="flex flex-col items-end">
-                <span className="font-bold text-red-500">{heatmapData.netRatio}%</span>
+                <span className="font-bold text-red-500">{displayData.netRatio}%</span>
                 <span className="text-muted-foreground">Fautes directes</span>
               </div>
             </div>

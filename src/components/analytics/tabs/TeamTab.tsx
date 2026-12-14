@@ -289,7 +289,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
           <div className="flex items-center gap-2 mb-4">
             <Target className="w-5 h-5 text-cyan-500" />
             <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-              COORDINATION SPATIALE (Fusion CSV)
+              COORDINATION SPATIALE
             </h3>
           </div>
 

@@ -1499,6 +1499,7 @@ def compute_summary(
     strengths, improvements = _coach_tips(position, intensity, shots)
 
     return {
+        "overall_score": position.get("performance_score", 0),
         "best_stats": best,
         "progression": None,
         "coach_advice": {
@@ -1611,6 +1612,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "dist_to_net_m": pos["dist_to_net_m"],
             "shot_status": pos["shot_status"],
             "valid_pct": pos["valid_pct"],
+            "performance_score": pos["performance_score"],
             "highlight": pos["highlight"],
             "speed_avg_kmh": pos["speed_avg_kmh"],
             "distance_km": pos["distance_km"],
