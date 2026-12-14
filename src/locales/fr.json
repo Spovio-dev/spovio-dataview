@@ -1,0 +1,1130 @@
+{
+  "nav": {
+    "features": "Fonctionnalités IA",
+    "howItWorks": "Comment ça marche",
+    "about": "À propos",
+    "contact": "Contact",
+    "login": "Se Connecter",
+    "signup": "Inscription",
+    "dashboard": "Tableau de bord",
+    "myVideos": "Mes Vidéos",
+    "myClips": "Mes Clips",
+    "stats": "Statistiques",
+    "clubs": "Clubs",
+    "credits": "Crédits",
+    "profile": "Profil",
+    "support": "Support",
+    "settings": "Paramètres",
+    "notifications": "Notifications",
+    "logout": "Déconnexion"
+  },
+  "dashboard": {
+    "welcome": "Bonjour, {{name}} 👋",
+    "readyToAnalyze": "Prêt à analyser tes performances ?",
+    "startRecording": "Démarrer un enregistrement",
+    "scanQr": "Scanner QR",
+    "buyCredits": "Acheter des crédits",
+    "restartTutorial": "Relancer le tutoriel",
+    "reportIssue": "Signaler un problème",
+    "myVideos": "Mes Vidéos",
+    "searchPlaceholder": "Rechercher...",
+    "noVideos": "Aucune vidéo enregistrée",
+    "noVideosFound": "Aucune vidéo trouvée",
+    "createFirstVideo": "Créer votre première vidéo",
+    "stats": {
+      "videos": "Vidéos",
+      "clips": "Clips",
+      "credits": "Crédits",
+      "shared": "Partagées"
+    }
+  },
+  "myClips": {
+    "title": "Mes Clips",
+    "subtitle": "Tes meilleurs moments en un clic",
+    "searchPlaceholder": "Rechercher un clip...",
+    "createClip": "Créer un clip",
+    "noClips": "Aucun clip trouvé",
+    "noClipsMatch": "Aucun clip ne correspond à ta recherche",
+    "createFirstClip": "Crée ton premier clip à partir d'une Vidéo",
+    "viewVideos": "Voir mes Vidéos"
+  },
+  "common": {
+    "loading": "Chargement...",
+    "error": "Une erreur est survenue",
+    "success": "Succès",
+    "cancel": "Annuler",
+    "save": "Enregistrer",
+    "delete": "Supprimer",
+    "edit": "Modifier",
+    "back": "Retour"
+  },
+  "modals": {
+    "common": {
+      "cancel": "Annuler",
+      "confirm": "Confirmer",
+      "loading": "Chargement...",
+      "error": "Erreur",
+      "success": "Succès"
+    },
+    "startRecording": {
+      "title": "Nouvel Enregistrement avec Durée",
+      "description": "Configurez votre enregistrement de match avec une durée personnalisée",
+      "matchTitle": "Titre du match",
+      "matchTitlePlaceholder": "Ex: Match contre équipe X",
+      "descriptionLabel": "Description",
+      "descriptionPlaceholder": "Notes sur le match...",
+      "durationLabel": "Durée d'enregistrement",
+      "clubLabel": "Club",
+      "selectClub": "Sélectionner un club",
+      "courtLabel": "Terrain disponible",
+      "selectCourt": "Sélectionner d'abord un club",
+      "noCourts": "Aucun terrain disponible",
+      "qrLabel": "QR Code du terrain",
+      "qrPlaceholder": "Code du terrain",
+      "start": "Démarrer l'enregistrement",
+      "starting": "Démarrage...",
+      "scanQr": "Scanner QR",
+      "durations": {
+        "short": "Match court",
+        "standard": "Durée standard",
+        "long": "Match long",
+        "max": "Durée maximale"
+      },
+      "courtStatus": {
+        "available": "Disponible",
+        "occupied": "Occupé",
+        "unavailable": "Terrain temporairement indisponible",
+        "remaining": "Reste: {{min}} min",
+        "inProgress": "En cours"
+      },
+      "errors": {
+        "noClubFollowed": "Vous ne suivez aucun club. Rendez-vous dans l'onglet \"Clubs\".",
+        "selectClubCourt": "Veuillez sélectionner un club et un terrain",
+        "qrRequired": "Le code QR du terrain est requis",
+        "qrMismatch": "Le code QR ne correspond pas au terrain sélectionné",
+        "credits": "Crédit insuffisant"
+      }
+    },
+    "directRecording": {
+      "titleScan": "Scanner QR Code",
+      "titleConfig": "Configuration du Match",
+      "scanInstruction": "Scannez le QR code d'un terrain ou d'une vidéo partagée",
+      "configInstruction": "Personnalisez votre enregistrement avant de commencer",
+      "scanGuide": "Pointez votre caméra vers le QR code du terrain ou d'un partage",
+      "validating": "Validation du code...",
+      "connected": "Connecté",
+      "retry": "Ré-essayer",
+      "start": "Démarrer",
+      "manualInstruction": "Ou entrez le code du terrain ou lien de partage :",
+      "manualPlaceholder": "Ex: A1B2 ou lien...",
+      "validate": "Valider",
+      "shareClaimSuccess": "Vidéo partagée \"{{title}}\" ajoutée à vos vidéos !"
+    },
+    "reportIssue": {
+      "title": "Signaler un problème vidéo",
+      "description": "Vous ne trouvez pas votre match ? Signalez-le nous pour lancer une récupération.",
+      "courtLabel": "Terrain",
+      "selectClub": "Sélectionner le club",
+      "selectCourt": "Sélectionner le terrain",
+      "date": "Date",
+      "startTime": "Heure de début",
+      "endTime": "Heure de fin",
+      "descriptionLabel": "Description (optionnel)",
+      "descriptionPlaceholder": "Détails supplémentaires...",
+      "submit": "Envoyer la demande",
+      "success": "Votre signalement a été envoyé."
+    },
+    "shareVideo": {
+      "title": "Partager la vidéo",
+      "description": "Partagez \"{{title}}\" avec un autre joueur MySmash.",
+      "emailLabel": "Email du destinataire",
+      "emailPlaceholder": "exemple@email.com",
+      "messageLabel": "Message (optionnel)",
+      "messagePlaceholder": "Ajouter un message personnel...",
+      "helperText": "Le destinataire doit avoir un compte MySmash.",
+      "send": "Partager",
+      "success": "Vidéo partagée avec {{email}}",
+      "errors": {
+        "emailRequired": "Veuillez entrer un email.",
+        "invalidVideoId": "ID de vidéo invalide.",
+        "invalidEmail": "Format d'email invalide."
+      },
+      "close": "Fermer"
+    },
+    "editVideo": {
+      "title": "Modifier la vidéo",
+      "description": "Modifiez le titre et la description de votre vidéo",
+      "titleLabel": "Titre",
+      "descriptionLabel": "Description",
+      "titlePlaceholder": "Titre de la vidéo",
+      "descriptionPlaceholder": "Description optionnelle de la vidéo...",
+      "save": "Enregistrer",
+      "saving": "Enregistrement...",
+      "success": "Vidéo mise à jour avec succès",
+      "error": "Erreur lors de la mise à jour",
+      "titleRequired": "Le titre est requis"
+    },
+    "qrScanner": {
+      "title": "Scanner le QR Code du terrain",
+      "description": "Pointez votre caméra vers le QR code affiché sur le terrain",
+      "cameraError": "Impossible d'accéder à la caméra. Veuillez vérifier les permissions ou utiliser la saisie manuelle.",
+      "scannedCode": "Code scanné :",
+      "instruction": "Positionnez le QR code dans le cadre ci-dessous",
+      "manualInput": "Saisir manuellement",
+      "useCamera": "Utiliser caméra",
+      "validate": "Valider",
+      "manualPlaceholder": "Entrez le code manuellement",
+      "codeLabel": "Code du terrain"
+    },
+    "shareClip": {
+      "title": "Partager le clip",
+      "description": "Partagez \"{{title}}\" sur vos réseaux sociaux ou copiez le lien.",
+      "socialLabel": "Partager sur les réseaux",
+      "qualityLabel": "Qualité de la vidéo",
+      "copyLabel": "Ou copier le lien",
+      "noResolution": "Aucune résolution MP4 détectée (utilisant défaut)",
+      "linkCopied": "Lien copié",
+      "linkCopiedDesc": "Le lien direct MP4 a été copié.",
+      "copyError": "Impossible de copier le lien.",
+      "tiktokShare": "Partage TikTok",
+      "tiktokShareDesc": "Copiez le lien MP4 pour le poster sur TikTok.",
+      "instagramShare": "Partage Instagram",
+      "instagramShareDesc": "Copiez le lien MP4 pour le poster sur Instagram.",
+      "close": "Fermer"
+    },
+    "videoPlayer": {
+      "title": "Lecteur vidéo",
+      "createClip": "Créer un Clip",
+      "unsupported": "Votre navigateur ne supporte pas la lecture vidéo."
+    }
+  },
+  "pages": {
+    "credits": {
+      "title": "Crédits",
+      "subtitle": "Achetez des crédits pour débloquer vos vidéos",
+      "systemTitle": "Système de Crédits MySmash",
+      "available": "Crédits disponibles",
+      "pricePerCredit": "Prix par crédit",
+      "packsAvailable": "Packs disponibles",
+      "reload": "Recharger mes crédits",
+      "packagesTitle": "Packages Disponibles",
+      "popular": "Populaire",
+      "economy": "Économie",
+      "noPackages": "Aucun package disponible pour le moment",
+      "paymentMethodsTitle": "Méthodes de Paiement Sécurisées",
+      "carteBancaire": "Carte Bancaire",
+      "carteBancaireDesc": "Paiement par carte Visa/MasterCard",
+      "methodAvailable": "Disponible",
+      "methodNotAvailable": "Non Disponible",
+      "methodComingSoon": "Bientôt",
+      "processing": "Traitement en cours...",
+      "proceedPayment": "Procéder au paiement",
+      "selectPackage": "Veuillez sélectionner un pack de crédits",
+      "selectPayment": "Veuillez sélectionner une méthode de paiement",
+      "success": "Achat de {{amount}} crédits réussi !",
+      "error": "Erreur lors de l'achat",
+      "loadError": "Impossible de charger les données",
+      "loading": "Chargement des packages...",
+      "clubPopupTitle": "Achat de Crédits",
+      "clubPopupDescription": "Pour le moment, le seul canal de vente des crédits est par le club.",
+      "clubPopupContact": "Vous pouvez contacter le responsable de votre club pour acquérir des crédits.",
+      "clubPopupClose": "Compris"
+    },
+    "support": {
+      "title": "Support",
+      "subtitle": "Besoin d'aide ? Contactez notre équipe",
+      "newRequest": "Nouveau message",
+      "subjectLabel": "Sujet *",
+      "subjectPlaceholder": "Résumez votre demande",
+      "priorityLabel": "Priorité",
+      "priorities": {
+        "low": "Basse",
+        "medium": "Moyenne",
+        "high": "Haute"
+      },
+      "messageLabel": "Message *",
+      "messagePlaceholder": "Décrivez votre problème ou question en détail...",
+      "imagesLabel": "Images (optionnel)",
+      "submit": "Envoyer le message",
+      "sending": "Envoi en cours...",
+      "myRequests": "Mes demandes",
+      "status": {
+        "pending": "En attente",
+        "in_progress": "En cours",
+        "resolved": "Résolu",
+        "closed": "Fermé"
+      },
+      "response": "Réponse du support :",
+      "noRequests": "Aucune demande précédente",
+      "success": "Message envoyé avec succès !",
+      "error": "Erreur lors de l'envoi du message",
+      "loadError": "Impossible de charger les messages",
+      "fillRequired": "Veuillez remplir tous les champs requis"
+    },
+    "clubs": {
+      "title": "Clubs",
+      "subtitle": "Suivez vos clubs préférés",
+      "searchPlaceholder": "Rechercher un club...",
+      "allClubs": "Tous les Clubs",
+      "followed": "Suivi",
+      "notFollowed": "Non suivi",
+      "follow": "Suivre",
+      "unfollow": "Ne plus suivre",
+      "createdOn": "Créé le",
+      "followersCount": "abonnés",
+      "noClubsFound": "Aucun club trouvé",
+      "noClubsAvailable": "Aucun club disponible",
+      "followSuccess": "Club ajouté à vos favoris",
+      "unfollowSuccess": "Club retiré de vos favoris",
+      "error": "Une erreur est survenue",
+      "loadError": "Impossible de charger les clubs"
+    },
+    "profile": {
+      "title": "Mon Profil",
+      "subtitle": "Gérez vos informations personnelles",
+      "verifiedPlayer": "Joueur vérifié",
+      "firstName": "Prénom",
+      "lastName": "Nom",
+      "email": "Email",
+      "phone": "Téléphone",
+      "edit": "Modifier le profil",
+      "save": "Enregistrer",
+      "saving": "Enregistrement...",
+      "cancel": "Annuler",
+      "changePassword": "Changer le mot de passe",
+      "currentPassword": "Mot de passe actuel",
+      "newPassword": "Nouveau mot de passe",
+      "confirmPassword": "Confirmer le mot de passe",
+      "updatePassword": "Modifier le mot de passe",
+      "passwordMismatch": "Les mots de passe ne correspondent pas.",
+      "passwordSuccess": "Votre mot de passe a été changé avec succès.",
+      "profileSuccess": "Vos informations ont été enregistrées avec succès.",
+      "avatarSuccess": "Votre photo de profil a été modifiée avec succès.",
+      "fileTooBig": "Fichier trop volumineux",
+      "fileTooBigDesc": "L'image ne doit pas dépasser 5 Mo.",
+      "error": "Erreur",
+      "profileUpdateError": "Impossible de mettre à jour le profil",
+      "passwordUpdateError": "Impossible de changer le mot de passe",
+      "avatarUpdateError": "Impossible de mettre à jour la photo"
+    },
+    "directRecording": {
+      "titleScan": "Scanner QR Code",
+      "titleConfig": "Configurer l'enregistrement",
+      "scanInstruction": "Scannez le code QR situé sur le terrain pour démarrer",
+      "configInstruction": "Configurez les options de votre enregistrement",
+      "scanGuide": "Placez le QR Code dans le cadre",
+      "validating": "Validation...",
+      "connected": "Connecté",
+      "retry": "Réessayer",
+      "start": "Démarrer",
+      "qrError": "QR Code invalide"
+    },
+    "startRecording": {
+      "title": "Démarrer un enregistrement",
+      "durations": {
+        "short": "Match court",
+        "standard": "Match standard",
+        "long": "Match long",
+        "max": "Tournoi"
+      },
+      "matchTitle": "Titre du match",
+      "matchTitlePlaceholder": "Ex: Finale Tournoi d'Été",
+      "durationLabel": "Durée de l'enregistrement",
+      "errors": {
+        "credits": "Crédits insuffisants"
+      }
+    },
+    "aiFeatures": {
+      "title": "Fonctionnalités IA",
+      "subtitle": "Découvrez comment notre IA révolutionne votre jeu",
+      "hero": {
+        "badge": "TECHNOLOGIE DE POINTE",
+        "title": "L'IA au service de",
+        "titleHighlight": "votre performance",
+        "description": "Analysez votre jeu, détectez vos points forts et améliorez votre technique grâce à notre intelligence artificielle avancée.",
+        "cta": "Essayer maintenant"
+      },
+      "features": {
+        "matchStats": {
+          "title": "Statistiques de Match par IA",
+          "description": "Analyses complètes pour chaque point, jeu et set."
+        },
+        "positionTracking": {
+          "title": "Suivi de Position",
+          "description": "Suivi en temps réel des positions sur le terrain."
+        },
+        "speedHeatmaps": {
+          "title": "Heatmaps de Vitesse",
+          "description": "Visualisez les modèles de déplacement et la couverture du terrain."
+        },
+        "autoHighlights": {
+          "title": "Moments Forts Auto",
+          "description": "L'IA identifie et découpe les meilleurs moments de vos matchs."
+        },
+        "smartSummary": {
+          "title": "Résumé Intelligent",
+          "description": "Obtenez un résumé complet avec les statistiques clés."
+        },
+        "performanceEvolution": {
+          "title": "Évolution Performance",
+          "description": "Suivez votre progression au fil du temps."
+        }
+      },
+      "cta": {
+        "title": "Soyez le Premier à Expérimenter",
+        "titleHighlight": "l'Analyse IA",
+        "description": "Créez votre compte maintenant pour obtenir un accès anticipé au lancement des fonctionnalités IA",
+        "button": "Obtenir un Accès Anticipé"
+      },
+      "comingSoonBadge": "Bientôt"
+    },
+    "howItWorks": {
+      "title": "Comment ça marche",
+      "subtitle": "Simple, rapide et efficace",
+      "hero": {
+        "badge": "SIMPLE & RAPIDE",
+        "titleHighlight": "En 3 étapes simples",
+        "description": "Découvrez comment utiliser Spovio pour enregistrer et analyser vos matchs de padel.",
+        "cta": "Commencer"
+      },
+      "steps": {
+        "scanQr": {
+          "title": "Scannez le QR Code",
+          "description": "Scannez simplement le QR code à l'entrée du terrain équipé par Spovio."
+        },
+        "startRecording": {
+          "title": "Lancer l'Enregistrement",
+          "description": "La caméra commence à enregistrer automatiquement après confirmation."
+        },
+        "autoUpload": {
+          "title": "Sauvegarde Cloud Auto",
+          "description": "Votre match est sauvegardé automatiquement."
+        },
+        "watchClip": {
+          "title": "Regarder & Clipper",
+          "description": "Revoyez tout votre match, créez des clips de vos meilleures actions."
+        },
+        "share": {
+          "title": "Partager Facilement",
+          "description": "Partagez vos matchs et highlights avec vos coéquipiers."
+        },
+        "aiAnalysis": {
+          "title": "Analyse IA",
+          "description": "Bientôt : Obtenez des insights et statistiques.",
+          "badge": "Bientôt"
+        }
+      }
+    },
+    "about": {
+      "title": "À propos de Spovio",
+      "subtitle": "L'avenir du Padel connecté",
+      "hero": {
+        "badge": "NOTRE HISTOIRE",
+        "title": "Réinventer l'expérience",
+        "titleHighlight": "Padel",
+        "description": "Spovio est né de la passion pour le padel et de la volonté de rendre la technologie accessible à tous les joueurs."
+      },
+      "mission": {
+        "title": "Notre Mission",
+        "description": "Démocratiser l'accès à l'analyse vidéo et statistique pour tous les joueurs de padel, du débutant au pro."
+      },
+      "values": {
+        "title": "Nos Valeurs",
+        "subtitle": "Les principes qui guident tout ce que nous faisons",
+        "items": {
+          "innovation": {
+            "title": "Innovation",
+            "description": "Nous repoussons constamment les limites de la technologie pour améliorer l'expérience sportive."
+          },
+          "accessibility": {
+            "title": "Accessibilité",
+            "description": "Nous rendons les outils professionnels accessibles à tous les niveaux de joueurs."
+          },
+          "performance": {
+            "title": "Performance",
+            "description": "Nous nous engageons à fournir des données précises et exploitables pour votre progression."
+          },
+          "passion": {
+            "title": "Passion",
+            "description": "Nous sommes passionnés par le sport et cette passion guide tout ce que nous faisons."
+          },
+          "community": {
+            "title": "Communauté",
+            "description": "Grandir ensemble avec les joueurs"
+          }
+        }
+      },
+      "timeline": {
+        "title": "Notre Parcours",
+        "2025": {
+          "title": "Fondation",
+          "items": [
+            "✅ Accompli",
+            "💡 Conception de la plateforme Spovio",
+            "🔬 Dépôt de brevet (technologie de déclenchement intelligent)",
+            "🛠️ Développement du MySmash",
+            "🎯 Validation du concept avec clubs partenaires"
+          ]
+        },
+        "2026": {
+          "title": "Lancement MySmash",
+          "items": [
+            "🎾 Q1-Q2 : Lancement Tunisie",
+            "Déploiement premiers clubs pilotes (Padel & Tennis)",
+            "Système de crédits et packs joueurs",
+            "📱 Q3-Q4 : Enrichissement",
+            "Application mobile iOS & Android",
+            "Extension du réseau de clubs partenaires"
+          ]
+        },
+        "2027": {
+          "title": "Expansion & Intelligence",
+          "items": [
+            "🌍 Expansion Régionale (International)",
+            "🤖 Fonctionnalités IA (Détection, Stats)",
+            "📊 Expérience Enrichie (Progression, Classements)"
+          ]
+        },
+        "2028": {
+          "title": "Nouveaux Horizons",
+          "items": [
+            "⚽ Nouveaux Sports",
+            "🚀 Innovation Continue"
+          ]
+        }
+      },
+      "cta": {
+        "title": "Rejoignez la Révolution",
+        "description": "Faites partie de l'avenir du sport connecté."
+      },
+      "team": {
+        "title": "L'Équipe",
+        "subtitle": "Des passionnés à votre service"
+      }
+    },
+    "contact": {
+      "title": "Nous Contacter",
+      "subtitle": "Vous avez des questions ? Vous souhaitez une démo pour votre club ? Nous serions ravis de vous entendre.",
+      "hero": {
+        "badge": "CONTACT",
+        "title": "Parlons de votre",
+        "titleHighlight": "Projet",
+        "description": "Notre équipe est là pour répondre à toutes vos questions."
+      },
+      "form": {
+        "title": "Envoyez-nous un message",
+        "type": {
+          "player": "Joueur",
+          "club": "Club"
+        },
+        "name": "Nom",
+        "namePlaceholder": "Votre nom",
+        "email": "Email",
+        "emailPlaceholder": "vous@exemple.com",
+        "company": "Club / Organisation",
+        "companyPlaceholder": "Nom de votre club",
+        "message": "Message",
+        "messagePlaceholder": "Dites-nous comment nous pouvons vous aider...",
+        "submit": "Envoyer le message",
+        "sending": "Envoi en cours...",
+        "success": "Message envoyé avec succès !",
+        "error": "Erreur lors de l'envoi",
+        "messageSentDesc": "Nous vous répondrons dans les plus brefs délais. Un email de confirmation vous a été envoyé."
+      },
+      "info": {
+        "title": "Informations de contact",
+        "address": "Adresse",
+        "email": "Email",
+        "phone": "Téléphone",
+        "demo": {
+          "title": "Demander une démo",
+          "description": "Intéressé par Spovio pour votre club ? Laissez-nous vous montrer comment notre plateforme peut transformer votre expérience sportive.",
+          "cta": "Planifier une démo"
+        },
+        "faq": {
+          "title": "Vous cherchez des réponses ?",
+          "description": "Consultez notre section FAQ pour des réponses rapides aux questions fréquentes sur Spovio."
+        }
+      }
+    }
+  },
+  "components": {
+    "videoCard": {
+      "badges": {
+        "shared": "Partagée",
+        "expired": "Expirée",
+        "failed": "⚠️ Échec",
+        "processing": "⚙️ Traitement...",
+        "pending": "⏳ En attente...",
+        "aiReady": "IA Prête"
+      },
+      "menu": {
+        "play": "Lire",
+        "playExpired": "Vidéo expirée",
+        "setupMatchPlayers": "Configuration Joueurs & Profil",
+        "createClip": "Créer un clip",
+        "createClipUnavailable": "Clip non disponible",
+        "editTitle": "Modifier le titre",
+        "share": "Partager",
+        "download": "Télécharger MP4",
+        "downloadUnavailable": "Téléchargement non disponible",
+        "delete": "Supprimer"
+      }
+    },
+    "playerMatchSetup": {
+      "title": "Configuration du Match",
+      "description": "Sélectionnez le format du match, identifiez votre avatar parmi les joueurs détectés par l'IA et nommez vos partenaires.",
+      "badgeVision": "Vision IA Spovio",
+      "badgeAutoDetect": "Détection Automatique",
+      "step1Nav": "1. Format & Détection",
+      "step2Nav": "2. Noms & Équipes",
+      "step1Title": "1. Type de Match",
+      "padel": "Padel",
+      "padelSub": "Double (2 vs 2)",
+      "tennisSingles": "Tennis Simple",
+      "singlesSub": "Simple (1 vs 1)",
+      "tennisDoubles": "Tennis Double",
+      "doublesSub": "Double (2 vs 2)",
+      "step2Title": "2. Qui êtes-vous sur le court ? (Instantanés IA)",
+      "extractingFrames": "Extraction d'images de la vidéo...",
+      "playersDetected": "{{count}} Joueurs Détectés dans la Vidéo",
+      "itsMe": "C'EST MOI",
+      "mainPlayer": "Joueur Principal",
+      "detectedByAi": "Détecté par IA #{{num}}",
+      "step3Title": "3. Noms des Joueurs & Équipes",
+      "team1Title": "Équipe 1 (Team A)",
+      "ourTeam": "Notre Équipe",
+      "myPlayerName": "Mon Nom (Joueur 1)",
+      "aiAvatar": "Avatar IA #{{num}}",
+      "yourNamePlaceholder": "Votre nom",
+      "myPartnerName": "Mon Coéquipier (Joueur 2)",
+      "partnerPlaceholder": "Nom du coéquipier",
+      "team2Title": "Équipe 2 (Adversaires)",
+      "opponents": "Adversaires",
+      "opponentSingles": "Adversaire (Joueur 2)",
+      "opponent1Name": "Adversaire 1 (Joueur 3)",
+      "opponentPlaceholder": "Nom de l'adversaire",
+      "opponent2Name": "Adversaire 2 (Joueur 4)",
+      "opponent2Placeholder": "Nom de l'adversaire 2",
+      "footerNotice": "Statistiques & highlights IA prêts après enregistrement",
+      "cancel": "Annuler",
+      "saving": "Enregistrement...",
+      "confirm": "Confirmer",
+      "me": "Moi",
+      "partner": "Coéquipier",
+      "opponent1": "Adversaire 1",
+      "opponent2": "Adversaire 2",
+      "saveSuccess": "Composition des joueurs enregistrée !",
+      "saveError": "Erreur lors de l'enregistrement",
+      "lobbyTitle": "Inviter les Partenaires de Match",
+      "lobbySubtitle": "Partagez le lien pour que vos partenaires puissent choisir leur joueur sur le terrain.",
+      "copyLink": "Copier le Lien",
+      "copied": "Copié !",
+      "courtPadel": "Court de Padel",
+      "courtTennis": "Court de Tennis",
+      "playerLabel": "Joueur",
+      "stepCounter": "Étape {{current}} sur {{total}}",
+      "step2Identify": "Identifiez-vous sur le terrain",
+      "identifyPrompt": "Identifiez-vous sur le terrain",
+      "step2TitleClean": "Qui êtes-vous sur le terrain ?",
+      "step1TennisFormat": "Format de Tennis",
+      "detectedCount": "{{count}} Détectés",
+      "back": "Retour",
+      "next": "Suivant",
+      "claimedBy": "Pris par {{name}}"
+    },
+    "playerStats": {
+      "searchPlaceholder": "Rechercher un match (ex: #600, Court 1)...",
+      "selectedMatch": "Match sélectionné :",
+      "latest": "Dernier",
+      "noMatchFound": "Aucun match trouvé",
+      "latestRecordedMatch": "DERNIER MATCH ENREGISTRÉ",
+      "selectedMatchBadge": "MATCH SÉLECTIONNÉ",
+      "latestMatchBadge": "Dernier Match",
+      "aiReady": "IA Prête",
+      "duration": "Durée :",
+      "viewAiAnalytics": "Voir l'analyse IA du match",
+      "nextMatchObjectives": "OBJECTIFS PROCHAIN MATCH",
+      "targetedGamePlan": "Plan de jeu ciblé",
+      "obj1Title": "Augmenter la vitesse de pointe (+2 km/h)",
+      "obj1Tag": "Physique",
+      "obj1Current": "Actuel: 18.5 km/h",
+      "obj1Target": "Cible: 20.5 km/h",
+      "obj2Title": "Régularité des Bandejas & Viboras",
+      "obj2Tag": "Maintien",
+      "obj2Current": "Actuel: 80%",
+      "obj2Target": "Cible: 85%",
+      "obj3Title": "Consistance Retours de Service (<3 fautes)",
+      "obj3Tag": "Tactique",
+      "obj3Current": "Actuel: 4 fautes/set",
+      "obj3Target": "Cible: <3",
+      "objectivesSummary": "2/3 objectifs validés lors du dernier match",
+      "progressionTitle": "PROGRESSION SUR LES 10 DERNIERS MATCHS",
+      "metricScore": "Score Global",
+      "metricMaxSpeed": "Vitesse Max",
+      "metricNetPresence": "Jeu au Filet",
+      "metricShots": "Volume Frappes",
+      "metricCoverage": "Couverture Terrain",
+      "trendScore": "Tendance : +18% sur le dernier mois",
+      "trendMaxSpeed": "Tendance : +2.7 km/h de vitesse de pointe",
+      "trendNetPresence": "Tendance : +23% de présence offensive au filet",
+      "trendShots": "Tendance : +55 frappes / match en moyenne",
+      "trendCoverage": "Tendance : +14% de surface de terrain couverte",
+      "unitCoups": "coups",
+      "match": "Match"
+    },
+    "clipCard": {
+      "badges": {
+        "ready": "Prêt",
+        "processing": "Traitement...",
+        "pending": "En attente",
+        "failed": "Échec"
+      },
+      "menu": {
+        "play": "Lire",
+        "share": "Partager",
+        "download": "Télécharger",
+        "delete": "Supprimer"
+      }
+    },
+    "clipEditor": {
+      "title": "Créer un Clip",
+      "subtitle": "Sélectionnez un segment et créez votre meilleur moment",
+      "videoLabel": "Vidéo",
+      "unsupported": "Votre navigateur ne supporte pas la lecture vidéo.",
+      "selection": "Sélection",
+      "preview": "Prévisualiser",
+      "startTime": "Début",
+      "endTime": "Fin",
+      "goToStart": "Aller au début",
+      "goToEnd": "Aller à la fin",
+      "titleLabel": "Titre",
+      "titlePlaceholder": "Mon meilleur point",
+      "descriptionLabel": "Description",
+      "descriptionPlaceholder": "Description optionnelle...",
+      "cancel": "Annuler",
+      "create": "Créer le Clip",
+      "processing": "Traitement...",
+      "uploading": "Création du clip...",
+      "success": "Clip créé avec succès !",
+      "error": "Erreur lors de la création du clip",
+      "errors": {
+        "titleRequired": "Veuillez entrer un titre",
+        "minDuration": "Le clip doit durer au moins 1 seconde",
+        "maxDuration": "Le clip ne peut pas durer plus de 60 secondes",
+        "noVideo": "Aucune vidéo sélectionnée"
+      }
+    }
+  },
+  "notifications": {
+    "empty": "Aucune notification",
+    "markAllAsRead": "Tout marquer lu",
+    "markedAllRead": "Toutes les notifications sont marquées comme lues",
+    "updateError": "Erreur lors de la mise à jour",
+    "videoReady": "🎬 Votre vidéo est prête !",
+    "videoReadyMsg": "La vidéo '{{title}}' a été traitée avec succès.",
+    "clipReady": "🎬 Votre clip est prêt !",
+    "clipReadyMsg": "Le clip '{{title}}' est prêt.",
+    "recordingStarted": {
+      "title": "⏺️ Enregistrement démarré",
+      "msg": "L'enregistrement a commencé sur {{courtName}}."
+    },
+    "recordingStopped": {
+      "title": "⏺️ Enregistrement arrêté",
+      "msg": "L'enregistrement s'est arrêté."
+    },
+    "creditsAdded": {
+      "title": "💰 Crédits ajoutés",
+      "msg": "{{amount}} crédits ont été ajoutés à votre compte."
+    },
+    "credit": {
+      "title": "💰 Alerte crédit",
+      "msg": "{{amount}} crédits ont été ajustés sur votre compte."
+    },
+    "paymentSuccess": {
+      "title": "💳 Paiement réussi",
+      "msg": "Le paiement de {{amount}}€ a été effectué avec succès."
+    },
+    "paymentFailed": {
+      "title": "💳 Paiement échoué",
+      "msg": "Le paiement de {{amount}}€ a échoué."
+    },
+    "support": {
+      "title": "💬 Réponse du support",
+      "msg": "Le support a répondu à votre message : '{{subject}}'"
+    },
+    "videoShared": {
+      "title": "🔗 Nouvelle vidéo partagée",
+      "msg": "{{sender}} a partagé une vidéo avec vous."
+    },
+    "videoClaimed": {
+      "title": "🔗 Nouvelle vidéo ajoutée",
+      "msg": "La vidéo \"{{title}}\" a été ajoutée à votre bibliothèque."
+    },
+    "systemMaintenance": {
+      "title": "⚙️ Maintenance système",
+      "msg": "Une maintenance système est prévue."
+    },
+    "welcome": {
+      "title": "🎾 Bienvenue sur Spovio !",
+      "msg": "Bonjour {{name}}, bienvenue sur Spovio ! Activez votre email en cliquant sur le lien que nous venons de vous envoyer."
+    },
+    "time": {
+      "justNow": "À l'instant",
+      "minAgo": "Il y a {{min}} min",
+      "hoursAgo": "Il y a {{hours}} h"
+    }
+  },
+  "landing": {
+    "hero": {
+      "badge": "Plateforme d'Analyse Sportive Propulsée par l'IA",
+      "title": "Révolutionnez Votre Sport avec",
+      "subtitle": "La plateforme complète propulsée par l'IA pour enregistrer, analyser et améliorer votre jeu. Du padel au football, nous couvrons tous vos sports.",
+      "products": {
+        "mysmash": {
+          "title": "MySmash",
+          "desc": "Padel & Tennis"
+        },
+        "mygoal": {
+          "title": "MyGoal",
+          "desc": "Football"
+        },
+        "mydunk": {
+          "title": "MyDunk",
+          "desc": "Basketball"
+        },
+        "myshot": {
+          "title": "MyShot",
+          "desc": "Handball"
+        },
+        "more": {
+          "title": "More",
+          "desc": "Coming Soon"
+        }
+      }
+    },
+    "features": {
+      "title": "Tout Ce Dont Vous Avez Besoin pour",
+      "titleHighlight": "Élever Votre Jeu",
+      "subtitle": "Des outils professionnels d'enregistrement vidéo et d'analyse, conçus spécifiquement pour les sportifs de tous niveaux.",
+      "items": {
+        "autoRecording": {
+          "title": "Enregistrement Automatique",
+          "desc": "Les caméras du terrain démarrent automatiquement l'enregistrement dès le début de votre match. Aucune configuration manuelle nécessaire."
+        },
+        "aiAnalysis": {
+          "title": "Analyse par IA",
+          "desc": "Obtenez des insights instantanés sur votre jeu grâce à notre IA avancée qui analyse vos coups, déplacements et stratégies."
+        },
+        "easySharing": {
+          "title": "Partage Facile",
+          "desc": "Partagez vos meilleurs moments avec vos coéquipiers, entraîneurs ou sur les réseaux sociaux en un seul clic."
+        },
+        "progressTracking": {
+          "title": "Suivi de Progression",
+          "desc": "Suivez votre amélioration au fil du temps avec des statistiques détaillées et des tendances de performance."
+        },
+        "secureStorage": {
+          "title": "Stockage Sécurisé",
+          "desc": "Vos vidéos sont cryptées et stockées en toute sécurité dans le cloud. Accédez-y à tout moment, où que vous soyez."
+        },
+        "flexibleCredits": {
+          "title": "Système de Crédits Flexible",
+          "desc": "Payez uniquement ce que vous utilisez avec notre système de crédits. Parfait pour les joueurs occasionnels et compétitifs."
+        }
+      }
+    },
+    "aiFeaturesPreview": {
+      "badge": "Bientôt Disponible",
+      "title": "Analyse",
+      "titleHighlight": "Propulsée par IA",
+      "subtitle": "L'intelligence artificielle de nouvelle génération transformera votre compréhension et amélioration du jeu.",
+      "items": {
+        "matchStats": {
+          "title": "Statistiques de Match",
+          "desc": "Analyses détaillées pour chaque point"
+        },
+        "positionTracking": {
+          "title": "Suivi de Position",
+          "desc": "Analyse des déplacements des joueurs"
+        },
+        "heatmaps": {
+          "title": "Cartes de Chaleur",
+          "desc": "Visualisez votre couverture du terrain"
+        },
+        "autoHighlights": {
+          "title": "Highlights Auto",
+          "desc": "Meilleurs moments générés par IA"
+        }
+      },
+      "comingSoonBadge": "Soon"
+    },
+    "howItWorks": {
+      "title": "Commencez en",
+      "titleHighlight": "4 Étapes Simples",
+      "subtitle": "De l'inscription à votre premier match enregistré, cela ne prend que quelques minutes. Voici comment fonctionne MySmash.",
+      "steps": {
+        "step1": {
+          "title": "Créez Votre Compte",
+          "desc": "Inscrivez-vous en quelques secondes avec votre email. Recevez 1 crédit de bienvenue offert."
+        },
+        "step2": {
+          "title": "Trouvez Votre Terrain",
+          "desc": "Parcourez notre réseau de clubs partenaires et sélectionnez le terrain où vous allez jouer."
+        },
+        "step3": {
+          "title": "Scannez et Enregistrez",
+          "desc": "Scannez le QR code du terrain et appuyez sur Enregistrer. Notre système s'occupe du reste."
+        },
+        "step4": {
+          "title": "Visionnez et Progressez",
+          "desc": "Accédez à vos vidéos instantanément. Analysez votre jeu et suivez votre progression."
+        }
+      },
+      "stats": {
+        "custom1": "Délai de traitement",
+        "custom2": "Qualité Full HD",
+        "custom3": "Stockage Cloud",
+        "custom4": "Simplicité"
+      }
+    },
+    "pricing": {
+      "title": "Tarification Simple et",
+      "titleHighlight": "Transparente",
+      "subtitle": "Achetez des crédits selon vos besoins. 1 crédit = 1 vidéo déverrouillée. Plus vous achetez, plus vous économisez.",
+      "club": {
+        "title": "Vous êtes un Club ?",
+        "subtitle": "Offrez à vos membres une expérience premium avec notre solution clé en main. Installation, formation et support inclus.",
+        "features": [
+          "Installation caméras incluse",
+          "Dashboard de gestion dédié",
+          "Commission sur les ventes de crédits",
+          "Support technique prioritaire",
+          "Formation équipe incluse",
+          "Personnalisation aux couleurs du club"
+        ],
+        "cta": "Contacter l'Équipe Commerciale"
+      }
+    },
+    "about": {
+      "title": "À Propos de",
+      "description": "Spovio est née de la frustration de ne pas pouvoir revoir et analyser ses propres performances sportives. Nous avons créé une solution simple et accessible qui permet à chaque sportif d'enregistrer, analyser et améliorer son jeu grâce à la technologie.",
+      "storyTitle": "Notre Histoire",
+      "story": [
+        "Tout a commencé sur un terrain de padel en Tunisie. Après chaque match, nous nous demandions : \"Pourquoi est-ce si difficile de revoir nos performances ?\"",
+        "C'est là que l'idée de Spovio est née. Nous avons réuni une équipe passionnée de développeurs, de sportifs et d'experts en IA pour créer la solution que nous aurions aimé avoir.",
+        "Aujourd'hui, <span className=\"text-foreground font-semibold\">Spovio</span> couvre le padel et le tennis, permettant à des centaines de joueurs d'enregistrer, analyser et partager leurs matchs. Et ce n'est que le début.",
+        "Rejoignez-nous dans cette aventure sportive ! 🎾⚽🏀"
+      ],
+      "cta": "En savoir plus sur Spovio"
+    },
+    "cta": {
+      "title": "Prêt à Transformer",
+      "titleHighlight": "Votre Jeu de Padel ?",
+      "subtitle": "Rejoignez les joueurs qui utilisent déjà MySmash pour enregistrer, analyser et améliorer leurs performances sur le terrain.",
+      "buttons": {
+        "signup": "S'inscrire Gratuitement",
+        "expert": "Parler à un Expert"
+      },
+      "trust": "✓ Aucune carte bancaire requise    ✓ 1 crédit offert à l'inscription    ✓ Annulez à tout moment"
+    }
+  },
+  "auth": {
+    "loginSuccess": "Connexion réussie",
+    "welcomeUser": "Bienvenue {{name}} !",
+    "loginError": "Erreur de connexion",
+    "loginErrorDesc": "Email ou mot de passe incorrect",
+    "passwordMismatch": "Les mots de passe ne correspondent pas.",
+    "termsRequired": "Veuillez accepter les conditions générales et la politique de confidentialité.",
+    "emailSent": "Email envoyé",
+    "verificationSent": "Un code de vérification a été envoyé à votre email.",
+    "registrationSuccess": "Inscription réussie",
+    "registrationSuccessDesc": "Votre compte a été créé. Vous pouvez maintenant vous connecter.",
+    "registrationError": "Erreur d'inscription",
+    "registrationErrorDesc": "Une erreur est survenue lors de l'inscription",
+    "emailAlreadyExists": "Un utilisateur avec cet email existe déjà",
+    "googleError": "Erreur de connexion avec Google",
+    "googleInitError": "Impossible d'initialiser la connexion Google",
+    "modeLogin": "Connexion",
+    "modeRegister": "Inscription",
+    "firstName": "Prénom",
+    "lastName": "Nom",
+    "email": "Email",
+    "password": "Mot de passe",
+    "confirmPassword": "Confirmer le mot de passe",
+    "forgotPassword": "Mot de passe oublié ?",
+    "loginButton": "Se connecter",
+    "registerButton": "Créer mon compte",
+    "or": "OU",
+    "continueWithGoogle": "Continuer avec Google",
+    "termsAgreement": "J'accepte les <terms>Conditions Générales d'Utilisation</terms> et la <privacy>Politique de Confidentialité</privacy> de SPOVIO / MySmash.",
+    "placeholderEmail": "votre@email.com",
+    "placeholderPassword": "••••••••",
+    "placeholderFirstName": "Thomas",
+    "placeholderLastName": "Martin",
+    "invalidCode": "Code invalide",
+    "invalidCodeDesc": "Le code doit contenir 6 chiffres.",
+    "emailVerified": "Email vérifié !",
+    "emailVerifiedDesc": "Votre compte est maintenant actif. Vous pouvez vous connecter.",
+    "incorrectCode": "Code incorrect",
+    "incorrectCodeDesc": "Le code de vérification est invalide ou expiré.",
+    "codeResent": "Code renvoyé",
+    "codeResentDesc": "Un nouveau code de vérification a été envoyé à votre email.",
+    "resendErrorDesc": "Impossible de renvoyer le code.",
+    "forgotPasswordEmailSent": "Email envoyé",
+    "forgotPasswordSentDesc": "Si un compte existe, vous recevrez un lien de réinitialisation.",
+    "forgotPasswordErrorDesc": "Une erreur est survenue lors de la demande.",
+    "invalidLink": "Lien invalide",
+    "resetLinkMissing": "Le lien de réinitialisation est manquant.",
+    "resetSuccessDesc": "Votre mot de passe a été réinitialisé.",
+    "resetErrorDesc": "Le lien est invalide ou expiré.",
+    "passwordMismatchShort": "Les mots de passe ne correspondent pas.",
+    "backToLogin": "Retour à la connexion",
+    "forgotPasswordDesc": "Entrez votre email pour recevoir un lien de réinitialisation.",
+    "sendLink": "Envoyer le lien",
+    "checkEmail": "Vérifiez votre boîte mail",
+    "resetLinkSent": "Nous avons envoyé un lien de réinitialisation à <strong>{{email}}</strong>",
+    "resendEmail": "Renvoyer un email",
+    "newPassword": "Nouveau mot de passe",
+    "newPasswordDesc": "Choisissez un nouveau mot de passe sécurisé.",
+    "resetButton": "Réinitialiser",
+    "passwordChanged": "Mot de passe modifié !",
+    "passwordChangedDesc": "Vous pouvez maintenant vous connecter avec votre nouveau mot de passe.",
+    "verifyEmail": "Vérifiez votre email",
+    "codeSentTo": "Nous avons envoyé un code à 6 chiffres à",
+    "verificationCode": "Code de vérification",
+    "enterCode": "Entrez le code à 6 chiffres reçu par email",
+    "verify": "Vérifier",
+    "noCode": "Vous n'avez pas reçu de code ?",
+    "sending": "Envoi en cours...",
+    "resendCode": "Renvoyer le code",
+    "demoRedirectTitle": "Redirection vers la démo...",
+    "demoRedirectDesc": "Connexion automatique à l'espace de démonstration...",
+    "errors": {
+      "missing_data": "Les données requises sont manquantes",
+      "email_required": "L'email est requis",
+      "invalid_email_format": "Format d'email invalide",
+      "password_required": "Le mot de passe est requis",
+      "password_too_short": "Le mot de passe doit contenir au moins 6 caractères",
+      "name_required": "Le nom est requis",
+      "name_too_long": "Le nom ne doit pas dépasser 100 caractères",
+      "phone_too_long": "Le numéro de téléphone est trop long",
+      "email_already_exists": "Un utilisateur avec cet email existe déjà",
+      "registration_error": "Une erreur est survenue lors de l'inscription",
+      "invalid_credentials": "Email ou mot de passe incorrect",
+      "super_admin_redirect": "Les super administrateurs doivent utiliser la page de connexion dédiée",
+      "email_not_verified": "Veuillez vérifier votre adresse email avant de vous connecter",
+      "login_error": "Une erreur est survenue lors de la connexion",
+      "missing_credentials": "Email et mot de passe requis",
+      "super_admin_only": "Accès réservé aux super administrateurs",
+      "super_admin_login_error": "Erreur lors de la connexion super admin",
+      "not_authenticated": "Non authentifié",
+      "user_fetch_error": "Erreur lors de la récupération de l'utilisateur",
+      "user_not_found": "Utilisateur non trouvé",
+      "profile_update_error": "Erreur lors de la mise à jour du profil",
+      "missing_password_fields": "Ancien et nouveau mots de passe requis",
+      "incorrect_password": "Ancien mot de passe incorrect",
+      "password_update_error": "Erreur lors de la mise à jour du mot de passe",
+      "google_oauth_config_missing": "Configuration Google OAuth manquante",
+      "google_auth_code_missing": "Code d'autorisation manquant",
+      "google_token_failed": "Échec d'obtention des tokens Google",
+      "google_user_info_failed": "Échec d'obtention des informations utilisateur",
+      "google_auth_error": "Erreur lors de l'authentification Google",
+      "google_token_required": "Token Google requis",
+      "google_token_invalid": "Token Google invalide",
+      "admin_privileges_required": "Privilèges administrateur requis",
+      "missing_verification_fields": "Email et code de vérification requis",
+      "verification_error": "Erreur lors de la vérification",
+      "email_already_verified": "Cet email est déjà vérifié",
+      "resend_code_error": "Erreur lors du renvoi du code",
+      "forgot_password_error": "Erreur lors du traitement de la demande",
+      "missing_token_or_password": "Token et nouveau mot de passe requis",
+      "invalid_reset_link": "Lien de réinitialisation invalide ou expiré",
+      "reset_error": "Erreur lors de la réinitialisation du mot de passe",
+      "file_not_found": "Fichier non trouvé",
+      "no_file_sent": "Aucun fichier envoyé",
+      "no_file_selected": "Aucun fichier sélectionné",
+      "file_type_not_allowed": "Type de fichier non autorisé",
+      "upload_server_error": "Erreur serveur lors de l'upload"
+    }
+  },
+  "toasts": {
+    "tutorialStarted": "Tutoriel démarré !",
+    "videosLoadError": "Impossible de charger les vidéos",
+    "recordingStopped": "Enregistrement arrêté avec succès",
+    "recordingStopError": "Erreur lors de l'arrêt de l'enregistrement",
+    "videoReady": "Votre vidéo \"{{title}}\" est prête ! 🎥",
+    "confirmStop": "Voulez-vous vraiment arrêter cet enregistrement ?",
+    "confirmDelete": "Êtes-vous sûr de vouloir supprimer cette vidéo ?",
+    "videoDeleted": "Vidéo supprimée avec succès",
+    "deleteError": "Erreur lors de la suppression",
+    "downloadUnavailable": "Cette vidéo n'est pas disponible pour téléchargement",
+    "bunnyMissing": "Cette vidéo n'a pas été uploadée sur Bunny Stream",
+    "findingQuality": "Recherche de la meilleure qualité...",
+    "downloading": "Téléchargement en cours...",
+    "downloadComplete": "Téléchargement terminé !",
+    "downloadFailed": "Téléchargement direct échoué, ouverture du lien...",
+    "clipCreated": "Clip créé avec succès !"
+  },
+  "footer": {
+    "description": "La plateforme ultime d'enregistrement vidéo sportif et d'analyse de performance propulsée par l'IA.",
+    "madeWith": "Fait avec 💙 pour les sportifs du monde entier",
+    "copyright": "© {{year}} Spovio. Tous droits réservés.",
+    "links": {
+      "product": "Produit",
+      "company": "Entreprise",
+      "support": "Support",
+      "legal": "Légal",
+      "features": "Fonctionnalités",
+      "pricing": "Tarifs",
+      "forClubs": "Pour les Clubs",
+      "api": "API",
+      "blog": "Blog",
+      "careers": "Carrières",
+      "press": "Presse",
+      "help": "Centre d'aide",
+      "status": "Statut",
+      "community": "Communauté",
+      "privacy": "Confidentialité",
+      "terms": "CGU",
+      "cookies": "Cookies"
+    }
+  },
+  "tutorial": {
+    "buttons": {
+      "skip": "Passer",
+      "next": "Suivant",
+      "start": "Commencer"
+    },
+    "steps": {
+      "step0": {
+        "title": "Bienvenue sur MySmash 👋",
+        "message": "Voici votre tableau de bord. Consultez vos statistiques et toutes vos vidéos enregistrées."
+      },
+      "step1": {
+        "message": "Suivez un club partenaire pour pouvoir lancer vos enregistrements. Retrouvez ici tous les clubs disponibles sur MySmash."
+      },
+      "step2": {
+        "message": "Tous vos meilleurs moments sont regroupés ici. Créez un clip en sélectionnant Début et Fin, prévisualisez, nommez-le puis appuyez sur Créer le clip.",
+        "secondaryMessage": "Votre clip est prêt en quelques secondes ! Partagez-le sur TikTok, Instagram, Facebook ou téléchargez-le en MP4."
+      },
+      "step3": {
+        "message": "Une question ou un problème ? Contactez-nous ou proposez vos idées pour améliorer MySmash."
+      },
+      "step4": {
+        "message": "Découvrez nos packs de crédits et choisissez le mode de paiement qui vous convient."
+      },
+      "step5": {
+        "message": "Créez votre première vidéo en quelques secondes.",
+        "secondaryMessage": "Sélectionnez votre club → choisissez votre terrain → scannez le QR code → appuyez sur Démarrer l'enregistrement."
+      },
+      "step6": {
+        "message": "Modifiez vos informations personnelles et changez votre mot de passe à tout moment."
+      },
+      "step7": {
+        "title": "🎉 Vous êtes prêt à jouer !",
+        "message": "Lancez votre premier enregistrement et analysez vos performances avec MySmash."
+      }
+    }
+  }
+}

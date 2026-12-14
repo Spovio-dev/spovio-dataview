@@ -1,0 +1,1085 @@
+"""
+SPOVIO — Padel match analytics computation engine.
+
+Reads 6 CSV DataFrames produced by the IA pipeline and returns
+fully-computed metrics for every UI tab.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any
+
+import numpy as np
+import pandas as pd
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+FPS = 25
+DT = 1.0 / FPS  # 0.04 s per frame
+NET_Y = 10.0  # metres — net position on the Y axis
+COURT_WIDTH = 10.0
+COURT_LENGTH = 20.0
+
+TEAM_PLAYERS = {"A": ["J1", "J2"], "B": ["J3", "J4"]}
+PLAYER_TEAM = {"J1": "A", "J2": "A", "J3": "B", "J4": "B"}
+PLAYER_SLOT = {"J1": 1, "J2": 2, "J3": 3, "J4": 4}
+
+# Sprint detection
+SPRINT_SPEED_THRESHOLD = 2.5  # m/s  (~9 km/h) — padel has short bursts
+SPRINT_MIN_FRAMES = 8  # 0.32 s
+
+# Intensity buckets (m/s)
+INTENSITY_LOW = 1.5
+INTENSITY_HIGH = 3.5
+
+# Default player weight for calorie calc
+DEFAULT_WEIGHT_KG = 75
+MET_PADEL = 8.0
+
+# Partner distance optimal band (m)
+PARTNER_DIST_MIN = 5.0
+PARTNER_DIST_MAX = 7.0
+
+
+# ===================================================================
+# Helpers
+# ===================================================================
+
+def _safe_float(v: Any, default: float = 0.0) -> float:
+    try:
+        f = float(v)
+        return f if math.isfinite(f) else default
+    except (TypeError, ValueError):
+        return default
+
+
+def _fmt_time(seconds: float) -> str:
+    """Format seconds as MM:SS."""
+    m = int(seconds) // 60
+    s = int(seconds) % 60
+    return f"{m}:{s:02d}"
+
+
+def _fmt_time_tick(seconds: float) -> str:
+    """Format seconds as M' label."""
+    m = int(seconds // 60)
+    s = int(seconds) % 60
+    if s == 0:
+        return f"{m}'"
+    return f"{m}'{s:02d}"
+
+
+def _is_fond(y: float, team: str) -> bool:
+    """Is the player in the back of the court?"""
+    if team == "A":
+        return y > 13.0
+    return y < 7.0
+
+
+def _is_filet(y: float, team: str) -> bool:
+    if team == "A":
+        return y < 7.0
+    return y > 13.0
+
+
+def _y_to_zone(y: float, team: str) -> float:
+    """Map y coordinate to zone 0–3 (0=fond, 1.5=mi-court, 3=filet)."""
+    if team == "A":
+        # team A back is high Y
+        zone = (20.0 - y) / 20.0 * 3.0
+    else:
+        zone = y / 20.0 * 3.0
+    return max(0.0, min(3.0, zone))
+
+
+# ===================================================================
+# Data loading helpers
+# ===================================================================
+
+def load_csvs(data_dir: str) -> dict[str, pd.DataFrame]:
+    """Load all 6 CSVs from *data_dir*, return as dict of DataFrames."""
+    import os
+
+    mapping = {
+        "players_heatmap_cells": None,  # match longer key first
+        "players_frames": None,
+        "hits_events": None,
+        "ball3d_xyz": None,
+        "all_events": None,
+        "rallies_selected": None,
+    }
+
+    for fname in sorted(os.listdir(data_dir)):
+        if not fname.endswith(".csv"):
+            continue
+        # Normalize: lowercase, strip spaces/parens; strip trailing digits before .csv
+        low = fname.lower().replace(" ", "").replace("(", "").replace(")", "")
+        # Remove only trailing digits+dots right before .csv (e.g. "ball3d_xyz7.csv" → keep "ball3d_xyz")
+        import re
+        low = re.sub(r'[\d]+\.csv$', '.csv', low)
+
+        for key in mapping:
+            if mapping[key] is not None:
+                continue
+            # All underscore-separated parts of the key must appear in the filename
+            parts = key.split("_")
+            if all(p in low for p in parts):
+                mapping[key] = pd.read_csv(os.path.join(data_dir, fname))
+                break
+
+    return mapping
+
+
+# ===================================================================
+# POSITION metrics
+# ===================================================================
+
+def compute_position(
+    pf: pd.DataFrame,
+    hits: pd.DataFrame,
+    heatmap: pd.DataFrame | None,
+    player: str,
+) -> dict:
+    team = PLAYER_TEAM[player]
+    pdf = pf[pf["player"] == player].copy()
+    pdf["speed_ms"] = pd.to_numeric(pdf["speed_ms"], errors="coerce")
+
+    # --- distance ---
+    speeds = pdf["speed_ms"].fillna(0.0).values
+    distance_m = float(np.sum(speeds * DT))
+    distance_km = round(distance_m / 1000.0, 2)
+
+    # --- speed ---
+    valid_speed = pdf.loc[pdf["speed_ms"].notna() & (pdf["speed_ms"] > 0), "speed_ms"]
+    speed_max_kmh = round(float(valid_speed.max()) * 3.6, 1) if len(valid_speed) else 0.0
+    in_play_speed = pdf.loc[
+        (pdf["in_play"] == True) & pdf["speed_ms"].notna() & (pdf["speed_ms"] > 0),
+        "speed_ms",
+    ]
+    speed_avg_kmh = round(float(in_play_speed.mean()) * 3.6, 1) if len(in_play_speed) else 0.0
+
+    # --- surface coverage ---
+    if heatmap is not None and not heatmap.empty:
+        hm_player = heatmap[heatmap["player"] == player]
+        filled = len(hm_player[hm_player["seconds"] > 0.5])
+        total = len(hm_player) if len(hm_player) > 0 else 1
+        surface_pct = round(filled / total * 100, 1)
+    else:
+        surface_pct = _compute_surface_grid(pdf)
+
+    # --- distance to net ---
+    in_play_rows = pdf[pdf["in_play"] == True]
+    if len(in_play_rows):
+        dist_net = round(float(in_play_rows["y_m"].apply(lambda y: abs(y - NET_Y)).mean()), 1)
+    else:
+        dist_net = 10.0
+
+    # --- position timeline ---
+    timeline = _position_timeline(pdf, team)
+
+    # --- shot status ---
+    shot_status = _shot_status(hits, player)
+
+    # --- valid vs faults ---
+    valid_pct = _valid_pct(hits, player)
+
+    # --- performance score ---
+    perf = _performance_score(
+        distance_km, speed_max_kmh, surface_pct, valid_pct,
+        shot_status, player, hits
+    )
+
+    # --- highlight ---
+    is_net = dist_net < 5.0
+    is_mid = 5.0 <= dist_net < 7.0
+    if is_net:
+        highlight = "Forte présence offensive au filet avec des transitions rapides"
+    elif is_mid:
+        highlight = "Excellente couverture en zone de transition et bandejas régulières"
+    else:
+        highlight = "Position de fond de court solide, bonne couverture défensive"
+
+    return {
+        "distance_km": distance_km,
+        "speed_max_kmh": speed_max_kmh,
+        "speed_avg_kmh": speed_avg_kmh,
+        "surface_pct": surface_pct,
+        "dist_to_net_m": dist_net,
+        "timeline": timeline,
+        "shot_status": shot_status,
+        "valid_pct": valid_pct,
+        "performance_score": perf,
+        "highlight": highlight,
+    }
+
+
+def _compute_surface_grid(pdf: pd.DataFrame) -> float:
+    """Compute surface coverage from raw positions (fallback)."""
+    cell = 0.5
+    xs = (pdf["x_m"] // cell).astype(int)
+    ys = (pdf["y_m"] // cell).astype(int)
+    unique_cells = set(zip(xs, ys))
+    total_cells = int(COURT_WIDTH / cell) * int(COURT_LENGTH / cell / 2)  # half court
+    if total_cells == 0:
+        return 0.0
+    return round(len(unique_cells) / total_cells * 100, 1)
+
+
+def _position_timeline(pdf: pd.DataFrame, team: str) -> list[dict]:
+    """Resample player Y into zones every 30 s."""
+    if pdf.empty:
+        return []
+    pdf = pdf.copy()
+    pdf["t"] = pd.to_numeric(pdf["t"], errors="coerce")
+    max_t = pdf["t"].max()
+    step = 30.0
+    points = []
+    for t0 in np.arange(0, max_t + step, step):
+        chunk = pdf[(pdf["t"] >= t0) & (pdf["t"] < t0 + step)]
+        if chunk.empty:
+            continue
+        avg_y = chunk["y_m"].mean()
+        zone = _y_to_zone(avg_y, team)
+        points.append({"time": _fmt_time_tick(t0), "zone": round(zone, 1)})
+    return points
+
+
+def _shot_status(hits: pd.DataFrame, player: str) -> dict:
+    """Classify each player_hit by the landing event (skip net_crossings)."""
+    player_hits = hits[
+        (hits["event"] == "player_hit") & (hits["player"] == player)
+    ].copy()
+    counts = {"rebond_sol": 0, "retour_direct": 0, "balle_au_filet": 0, "directe_vitre": 0}
+
+    for idx in player_hits.index:
+        pos = hits.index.get_loc(idx)
+        # Walk forward to find the landing event (skip net_crossings)
+        classified = False
+        for fwd in range(1, min(len(hits) - pos, 15)):
+            nxt = hits.iloc[pos + fwd]
+            ev = nxt["event"]
+            if ev == "net_crossing":
+                continue  # skip — the ball is in transit
+            elif ev == "floor_bounce":
+                counts["rebond_sol"] += 1
+                classified = True
+                break
+            elif ev == "net_hit":
+                counts["balle_au_filet"] += 1
+                classified = True
+                break
+            elif ev.startswith("wall_"):
+                counts["directe_vitre"] += 1
+                classified = True
+                break
+            elif ev == "player_hit":
+                # Opponent returned directly (volley)
+                counts["retour_direct"] += 1
+                classified = True
+                break
+        if not classified:
+            counts["rebond_sol"] += 1  # default
+
+    total = sum(counts.values()) or 1
+    return {k: round(v / total * 100) for k, v in counts.items()}
+
+
+def _valid_pct(hits: pd.DataFrame, player: str) -> int:
+    """Percentage of valid shots (not faults)."""
+    player_hits = hits[
+        (hits["event"] == "player_hit") & (hits["player"] == player)
+    ]
+    if player_hits.empty:
+        return 0
+
+    faults = 0
+    for idx in player_hits.index:
+        pos = hits.index.get_loc(idx)
+        if pos + 1 >= len(hits):
+            continue
+        next_row = hits.iloc[pos + 1]
+        # fault = net_hit without subsequent crossing, or ball out of court
+        if next_row["event"] == "net_hit":
+            faults += 1
+        elif next_row["event"] == "floor_bounce":
+            x, y = _safe_float(next_row.get("X")), _safe_float(next_row.get("Y"))
+            if x < 0 or x > COURT_WIDTH or y < 0 or y > COURT_LENGTH:
+                faults += 1
+
+    total = len(player_hits)
+    return round((total - faults) / total * 100) if total else 0
+
+
+def _performance_score(
+    dist_km: float,
+    max_speed: float,
+    surface: float,
+    valid_pct: int,
+    shot_status: dict,
+    player: str,
+    hits: pd.DataFrame,
+) -> int:
+    """Composite performance score 0-100."""
+    total_shots = len(hits[(hits["event"] == "player_hit") & (hits["player"] == player)])
+
+    # Normalize components (rough baselines for padel)
+    shots_norm = min(total_shots / 120.0, 1.0)
+    coverage_norm = min(surface / 85.0, 1.0)
+    speed_norm = min(max_speed / 25.0, 1.0)
+    valid_norm = valid_pct / 100.0
+
+    score = (
+        0.30 * shots_norm
+        + 0.25 * coverage_norm
+        + 0.25 * speed_norm
+        + 0.20 * valid_norm
+    )
+    return max(0, min(100, round(score * 100)))
+
+
+# ===================================================================
+# INTENSITY metrics
+# ===================================================================
+
+def compute_intensity(
+    pf: pd.DataFrame,
+    rallies: pd.DataFrame,
+    player: str,
+    weight_kg: float = DEFAULT_WEIGHT_KG,
+) -> dict:
+    pdf = pf[pf["player"] == player].copy()
+    pdf["speed_ms"] = pd.to_numeric(pdf["speed_ms"], errors="coerce")
+    pdf["t"] = pd.to_numeric(pdf["t"], errors="coerce")
+
+    speeds = pdf["speed_ms"].fillna(0.0).values
+
+    # --- intensity distribution ---
+    total = len(speeds) or 1
+    low = int(np.sum(speeds < INTENSITY_LOW))
+    high = int(np.sum(speeds > INTENSITY_HIGH))
+    med = total - low - high
+    dist = {
+        "faible": round(low / total * 100),
+        "moyen": round(med / total * 100),
+        "eleve": round(high / total * 100),
+    }
+
+    # --- sprints ---
+    sprints_data = _detect_sprints(pdf)
+
+    # --- effective time (computed before player_load which needs it) ---
+    if rallies is not None and not rallies.empty:
+        rallies = rallies.copy()
+        rallies["duration_s"] = pd.to_numeric(rallies["duration_s"], errors="coerce")
+        effective_s = float(rallies["duration_s"].sum())
+    else:
+        effective_s = 0.0
+    total_s = float(pdf["t"].max()) if len(pdf) else 0.0
+    effective_min = round(effective_s / 60.0)
+    total_min = round(total_s / 60.0)
+
+    # --- player load ---
+    # Raw: sum of absolute speed changes. Normalize to ~200-350 range for typical padel.
+    in_play = pdf[pdf["in_play"] == True]["speed_ms"].fillna(0.0).values
+    diffs = np.abs(np.diff(in_play))
+    raw_load = float(np.sum(diffs))
+    play_minutes = len(in_play) * DT / 60.0 if len(in_play) > 0 else 1.0
+    # Normalize: raw_load scaled to ~200-350 range for a typical match
+    # Raw load for 16 min is ~5000, for 50 min effective it would be ~15000
+    # Target: 250 for average intensity → scale factor = 250 / (raw/play_min * eff_min)
+    load_per_min = raw_load / play_minutes if play_minutes > 0 else 0
+    player_load = round(load_per_min * 0.8, 1)  # ~0.8 gives ~200-350 range
+    player_load = max(100.0, min(500.0, player_load))
+
+    # --- calories ---
+    effective_hours = effective_s / 3600.0
+    calories = round(MET_PADEL * weight_kg * effective_hours)
+
+    # --- recovery ---
+    if player_load < 200:
+        recovery = "24-36"
+    elif player_load < 300:
+        recovery = "36-48"
+    else:
+        recovery = "48-72"
+
+    # --- acceleration timeline ---
+    accel_timeline, peak_accel, peak_decel = _acceleration_timeline(pdf)
+
+    # --- intensity score ---
+    sprint_ratio = min(sprints_data["count"] / 30.0, 1.0)
+    accel_intensity = min(abs(peak_accel.get("value", 0)) / 5.0, 1.0)
+    active_ratio = effective_s / total_s if total_s > 0 else 0.5
+    intensity_score = round(
+        (0.3 * sprint_ratio + 0.3 * accel_intensity + 0.4 * active_ratio) * 100
+    )
+    intensity_score = max(0, min(100, intensity_score))
+
+    return {
+        "score": intensity_score,
+        "distribution": dist,
+        "sprints": {
+            "count": sprints_data["count"],
+            "distance_m": sprints_data["distance_m"],
+            "max_speed_kmh": sprints_data["max_speed_kmh"],
+        },
+        "sprint_distribution": sprints_data["duration_split"],
+        "player_load": player_load,
+        "calories_kcal": calories,
+        "effective_time_min": effective_min,
+        "total_time_min": total_min,
+        "recovery_hours": recovery,
+        "acceleration_timeline": accel_timeline,
+        "peak_accel": peak_accel,
+        "peak_decel": peak_decel,
+    }
+
+
+def _detect_sprints(pdf: pd.DataFrame) -> dict:
+    """Detect sprint sequences."""
+    speeds = pdf["speed_ms"].fillna(0.0).values
+    times = pdf["t"].fillna(0.0).values
+    is_sprint = speeds > SPRINT_SPEED_THRESHOLD
+
+    sprints = []
+    start = None
+    for i, s in enumerate(is_sprint):
+        if s and start is None:
+            start = i
+        elif not s and start is not None:
+            if i - start >= SPRINT_MIN_FRAMES:
+                duration_s = (i - start) * DT
+                dist = float(np.sum(speeds[start:i] * DT))
+                max_v = float(np.max(speeds[start:i]))
+                sprints.append({
+                    "duration_s": round(duration_s, 2),
+                    "distance_m": round(dist, 1),
+                    "max_speed_ms": max_v,
+                })
+            start = None
+    # handle trailing sprint
+    if start is not None and len(speeds) - start >= SPRINT_MIN_FRAMES:
+        dist = float(np.sum(speeds[start:] * DT))
+        max_v = float(np.max(speeds[start:]))
+        sprints.append({
+            "duration_s": round((len(speeds) - start) * DT, 2),
+            "distance_m": round(dist, 1),
+            "max_speed_ms": max_v,
+        })
+
+    count = len(sprints)
+    total_dist = round(sum(s["distance_m"] for s in sprints))
+    max_speed = round(max((s["max_speed_ms"] for s in sprints), default=0) * 3.6, 1)
+
+    short = sum(1 for s in sprints if s["duration_s"] <= 2.0)
+    long_ = count - short
+
+    return {
+        "count": count,
+        "distance_m": total_dist,
+        "max_speed_kmh": max_speed,
+        "duration_split": {
+            "short_0_2s": round(short / count * 100) if count else 0,
+            "long_2_4s": round(long_ / count * 100) if count else 0,
+        },
+    }
+
+
+def _acceleration_timeline(pdf: pd.DataFrame) -> tuple[list[dict], dict, dict]:
+    """Compute acceleration over time, smoothed."""
+    speeds = pdf["speed_ms"].fillna(0.0).values
+    times = pdf["t"].fillna(0.0).values
+
+    if len(speeds) < 3:
+        return [], {"value": 0, "time": "0:00"}, {"value": 0, "time": "0:00"}
+
+    # Raw acceleration
+    accel = np.diff(speeds) / DT  # m/s²
+
+    # Smooth with rolling mean (window = 25 frames = 1 s)
+    window = min(25, len(accel))
+    if window > 1:
+        kernel = np.ones(window) / window
+        accel_smooth = np.convolve(accel, kernel, mode="same")
+    else:
+        accel_smooth = accel
+
+    # Resample every 5 s
+    max_t = times[-1] if len(times) else 0
+    step = 5.0
+    timeline = []
+    for t0 in np.arange(0, max_t + step, step):
+        mask = (times[:-1] >= t0) & (times[:-1] < t0 + step)
+        if not np.any(mask):
+            continue
+        chunk = accel_smooth[mask]
+        pos = float(np.mean(chunk[chunk > 0])) if np.any(chunk > 0) else 0.0
+        neg = float(np.mean(chunk[chunk < 0])) if np.any(chunk < 0) else 0.0
+        timeline.append({
+            "time": _fmt_time_tick(t0),
+            "acc": round(pos, 2),
+            "dec": round(neg, 2),
+        })
+
+    # Peaks
+    peak_acc_idx = int(np.argmax(accel_smooth))
+    peak_dec_idx = int(np.argmin(accel_smooth))
+    peak_accel = {
+        "value": round(float(accel_smooth[peak_acc_idx]), 1),
+        "time": _fmt_time(times[peak_acc_idx]),
+    }
+    peak_decel = {
+        "value": round(float(accel_smooth[peak_dec_idx]), 1),
+        "time": _fmt_time(times[peak_dec_idx]),
+    }
+
+    # Downsample timeline for frontend (max ~20 points)
+    if len(timeline) > 20:
+        step_idx = max(1, len(timeline) // 20)
+        timeline = timeline[::step_idx]
+
+    return timeline, peak_accel, peak_decel
+
+
+# ===================================================================
+# SHOTS metrics
+# ===================================================================
+
+def compute_shots(
+    hits: pd.DataFrame,
+    player: str,
+) -> dict:
+    player_hits = hits[
+        (hits["event"] == "player_hit") & (hits["player"] == player)
+    ].copy()
+
+    total = len(player_hits)
+
+    # --- by type (stroke column) ---
+    has_strokes = player_hits["stroke"].notna() & (player_hits["stroke"] != "")
+    if has_strokes.any():
+        by_type = player_hits.loc[has_strokes, "stroke"].value_counts().to_dict()
+    else:
+        by_type = None  # classification not done yet
+
+    # --- speed ---
+    out_speeds = pd.to_numeric(player_hits["speed_out_ms"], errors="coerce").dropna()
+    if len(out_speeds):
+        speed_avg = round(float(out_speeds.mean()) * 3.6, 1)
+        speed_max = round(float(out_speeds.max()) * 3.6, 1)
+    else:
+        speed_avg = 0.0
+        speed_max = 0.0
+
+    # --- reaction time ---
+    reaction_times = _reaction_times(hits, player)
+    if reaction_times:
+        reaction_avg = round(np.mean(reaction_times), 2)
+        reaction_min = round(np.min(reaction_times), 2)
+    else:
+        reaction_avg = 0.0
+        reaction_min = 0.0
+
+    # --- trajectories ---
+    trajectories = _trajectories(hits, player)
+
+    # --- target map ---
+    target_map = _target_map(hits, player)
+
+    # --- best shots ---
+    best_shots = _best_shots(hits, player)
+
+    return {
+        "total": total,
+        "by_type": by_type,
+        "speed_avg_kmh": speed_avg,
+        "speed_max_kmh": speed_max,
+        "reaction_avg_s": reaction_avg,
+        "reaction_min_s": reaction_min,
+        "trajectories": trajectories,
+        "target_map": target_map,
+        "best_shots": best_shots,
+    }
+
+
+def _reaction_times(hits: pd.DataFrame, player: str) -> list[float]:
+    """Time between previous event (opponent bounce/crossing) and player hit."""
+    team = PLAYER_TEAM[player]
+    opponent_team = "B" if team == "A" else "A"
+    opponent_players = TEAM_PLAYERS[opponent_team]
+
+    times = []
+    player_hits = hits[
+        (hits["event"] == "player_hit") & (hits["player"] == player)
+    ]
+
+    for idx in player_hits.index:
+        pos = hits.index.get_loc(idx)
+        t_hit = _safe_float(hits.iloc[pos]["t_s"])
+        # Walk backwards to find previous relevant event
+        for back in range(1, min(pos + 1, 20)):
+            prev = hits.iloc[pos - back]
+            prev_ev = prev["event"]
+            if prev_ev in ("floor_bounce", "net_crossing"):
+                dt = t_hit - _safe_float(prev["t_s"])
+                if 0 < dt < 5.0:  # sanity
+                    times.append(dt)
+                break
+            elif prev_ev == "player_hit":
+                break  # reached another hit, stop
+    return times
+
+
+def _trajectories(hits: pd.DataFrame, player: str) -> list[dict]:
+    """Extract trajectory segments for each player hit."""
+    player_hits = hits[
+        (hits["event"] == "player_hit") & (hits["player"] == player)
+    ]
+    trajs = []
+    for idx in player_hits.index:
+        pos = hits.index.get_loc(idx)
+        row = hits.iloc[pos]
+        sx = _safe_float(row.get("X"))
+        sy = _safe_float(row.get("Y"))
+        speed = _safe_float(row.get("speed_out_ms")) * 3.6
+
+        # Find next event
+        if pos + 1 < len(hits):
+            nxt = hits.iloc[pos + 1]
+            ex = _safe_float(nxt.get("X"))
+            ey = _safe_float(nxt.get("Y"))
+            evt_type = nxt["event"]
+        else:
+            continue
+
+        trajs.append({
+            "startX": round(sx, 2),
+            "startY": round(sy, 2),
+            "endX": round(ex, 2),
+            "endY": round(ey, 2),
+            "type": evt_type,
+            "speed_kmh": round(speed, 1),
+        })
+    return trajs
+
+
+def _target_map(hits: pd.DataFrame, player: str) -> list[dict]:
+    """Where each shot lands."""
+    player_hits = hits[
+        (hits["event"] == "player_hit") & (hits["player"] == player)
+    ]
+    targets = []
+    for idx in player_hits.index:
+        pos = hits.index.get_loc(idx)
+        # Walk forward to find the landing event
+        for fwd in range(1, min(len(hits) - pos, 10)):
+            nxt = hits.iloc[pos + fwd]
+            if nxt["event"] in ("floor_bounce", "wall_Y0", "wall_Y20", "wall_X0", "wall_X10"):
+                targets.append({
+                    "x": round(_safe_float(nxt.get("X")), 2),
+                    "y": round(_safe_float(nxt.get("Y")), 2),
+                    "type": nxt["event"],
+                })
+                break
+            elif nxt["event"] == "player_hit":
+                break  # opponent returned, no landing
+    return targets
+
+
+def _best_shots(hits: pd.DataFrame, player: str) -> list[dict]:
+    """Top 5 shots by speed."""
+    player_hits = hits[
+        (hits["event"] == "player_hit") & (hits["player"] == player)
+    ].copy()
+    player_hits["speed_out_ms"] = pd.to_numeric(player_hits["speed_out_ms"], errors="coerce")
+    top = player_hits.nlargest(5, "speed_out_ms")
+
+    best = []
+    for rank, (_, row) in enumerate(top.iterrows(), 1):
+        speed = _safe_float(row.get("speed_out_ms")) * 3.6
+        t = _safe_float(row.get("t_s"))
+        # Determine shot description from context
+        pos = hits.index.get_loc(row.name)
+        next_ev = hits.iloc[pos + 1]["event"] if pos + 1 < len(hits) else "unknown"
+
+        # Simple name generation
+        if next_ev == "floor_bounce":
+            name = "Frappe puissante au sol"
+        elif next_ev == "net_crossing":
+            name = "Passing croisé"
+        elif next_ev.startswith("wall_"):
+            name = "Frappe en vitre"
+        elif next_ev == "net_hit":
+            name = "Tentative au filet"
+        else:
+            name = "Coup rapide"
+
+        best.append({
+            "rank": rank,
+            "name": name,
+            "speed_kmh": round(speed, 1),
+            "time": _fmt_time(t),
+            "description": f"{name} à {round(speed)} km/h",
+        })
+    return best
+
+
+# ===================================================================
+# TEAM metrics
+# ===================================================================
+
+def compute_team(
+    pf: pd.DataFrame,
+    hits: pd.DataFrame,
+    rallies: pd.DataFrame,
+    team: str,
+) -> dict:
+    p1, p2 = TEAM_PLAYERS[team]
+
+    # Merge the two players by frame
+    df1 = pf[pf["player"] == p1][["frame", "x_m", "y_m", "speed_ms", "in_play"]].set_index("frame")
+    df2 = pf[pf["player"] == p2][["frame", "x_m", "y_m", "speed_ms", "in_play"]].set_index("frame")
+    merged = df1.join(df2, lsuffix="_1", rsuffix="_2", how="inner")
+
+    if merged.empty:
+        return _empty_team(p1, p2)
+
+    # Partner distance
+    dx = merged["x_m_1"] - merged["x_m_2"]
+    dy = merged["y_m_1"] - merged["y_m_2"]
+    dist = np.sqrt(dx ** 2 + dy ** 2)
+
+    avg_dist = round(float(dist.mean()), 1)
+
+    # Sync score = % in optimal band
+    in_band = ((dist >= PARTNER_DIST_MIN) & (dist <= PARTNER_DIST_MAX)).mean()
+    sync_score = round(float(in_band) * 100)
+
+    # Zone distribution
+    too_close = round(float((dist < PARTNER_DIST_MIN).mean()) * 100)
+    too_far = round(float((dist > PARTNER_DIST_MAX).mean()) * 100)
+    optimal = 100 - too_close - too_far
+
+    # Formation
+    if team == "A":
+        both_fond = (merged["y_m_1"] > 13) & (merged["y_m_2"] > 13)
+        at_least_one_filet = (merged["y_m_1"] < 7) | (merged["y_m_2"] < 7)
+    else:
+        both_fond = (merged["y_m_1"] < 7) & (merged["y_m_2"] < 7)
+        at_least_one_filet = (merged["y_m_1"] > 13) | (merged["y_m_2"] > 13)
+
+    def_pct = round(float(both_fond.mean()) * 100)
+    off_pct = round(float(at_least_one_filet.mean()) * 100)
+
+    # Distance timeline (every 15s)
+    pf_sorted = pf.sort_values("frame")
+    times_1 = pf_sorted[pf_sorted["player"] == p1][["frame", "t"]].set_index("frame")
+    merged_with_t = merged.join(times_1, how="left")
+    merged_with_t["t"] = pd.to_numeric(merged_with_t["t"], errors="coerce")
+    merged_with_t["dist"] = dist.values
+
+    max_t = merged_with_t["t"].max()
+    step = 15.0
+    dist_timeline = []
+    for t0 in np.arange(0, max_t + step, step):
+        chunk = merged_with_t[(merged_with_t["t"] >= t0) & (merged_with_t["t"] < t0 + step)]
+        if chunk.empty:
+            continue
+        dist_timeline.append({
+            "time": _fmt_time_tick(t0),
+            "distance": round(float(chunk["dist"].mean()), 1),
+        })
+
+    # Downsample for frontend
+    if len(dist_timeline) > 20:
+        step_idx = max(1, len(dist_timeline) // 20)
+        dist_timeline = dist_timeline[::step_idx]
+
+    # Effort split
+    effort = _effort_split(pf, hits, p1, p2)
+
+    # Advice
+    advice = _partner_advice(sync_score, effort, def_pct, off_pct)
+
+    return {
+        "sync_score": sync_score,
+        "avg_distance_m": avg_dist,
+        "formation_def_pct": def_pct,
+        "formation_off_pct": off_pct,
+        "distance_timeline": dist_timeline,
+        "zone_distribution": {
+            "optimal_5_7m": optimal,
+            "too_far_7m": too_far,
+            "too_close_5m": too_close,
+        },
+        "effort_split": effort["overall"],
+        "effort_details": effort["details"],
+        "advice": advice,
+    }
+
+
+def _empty_team(p1: str, p2: str) -> dict:
+    return {
+        "sync_score": 0,
+        "avg_distance_m": 0,
+        "formation_def_pct": 0,
+        "formation_off_pct": 0,
+        "distance_timeline": [],
+        "zone_distribution": {"optimal_5_7m": 0, "too_far_7m": 0, "too_close_5m": 0},
+        "effort_split": {p1: 50, p2: 50},
+        "effort_details": {
+            "frappes": {p1: 50, p2: 50},
+            "distance": {p1: 50, p2: 50},
+            "sprints": {p1: 50, p2: 50},
+        },
+        "advice": "",
+    }
+
+
+def _effort_split(
+    pf: pd.DataFrame,
+    hits: pd.DataFrame,
+    p1: str,
+    p2: str,
+) -> dict:
+    # Shots
+    s1 = len(hits[(hits["event"] == "player_hit") & (hits["player"] == p1)])
+    s2 = len(hits[(hits["event"] == "player_hit") & (hits["player"] == p2)])
+    total_s = s1 + s2 or 1
+    frappes = {p1: round(s1 / total_s * 100), p2: round(s2 / total_s * 100)}
+
+    # Distance
+    d1 = pf.loc[pf["player"] == p1, "speed_ms"].fillna(0).sum() * DT
+    d2 = pf.loc[pf["player"] == p2, "speed_ms"].fillna(0).sum() * DT
+    total_d = d1 + d2 or 1
+    distance = {p1: round(d1 / total_d * 100), p2: round(d2 / total_d * 100)}
+
+    # Sprints (simplified — count frames above threshold)
+    sp1 = (pf.loc[pf["player"] == p1, "speed_ms"].fillna(0) > SPRINT_SPEED_THRESHOLD).sum()
+    sp2 = (pf.loc[pf["player"] == p2, "speed_ms"].fillna(0) > SPRINT_SPEED_THRESHOLD).sum()
+    total_sp = sp1 + sp2 or 1
+    sprints = {p1: round(sp1 / total_sp * 100), p2: round(sp2 / total_sp * 100)}
+
+    # Overall
+    overall_1 = round((frappes[p1] + distance[p1] + sprints[p1]) / 3)
+    overall_2 = 100 - overall_1
+
+    return {
+        "overall": {p1: overall_1, p2: overall_2},
+        "details": {
+            "frappes": frappes,
+            "distance": distance,
+            "sprints": sprints,
+        },
+    }
+
+
+def _partner_advice(sync: int, effort: dict, def_pct: int, off_pct: int) -> str:
+    tips = []
+    if sync < 60:
+        tips.append("Travaillez la coordination de déplacement : restez entre 5 et 7 m l'un de l'autre.")
+    overall = effort.get("overall", {})
+    vals = list(overall.values())
+    if vals and max(vals) - min(vals) > 20:
+        tips.append("Rééquilibrez les efforts : alternez les montées au filet.")
+    if off_pct < 30:
+        tips.append("Montez ensemble au filet après un bon lob pour couvrir l'espace central.")
+    if def_pct > 70:
+        tips.append("Cherchez plus de transitions vers le filet pour prendre l'initiative.")
+    if not tips:
+        tips.append("Bonne coordination ! Continuez à maintenir votre formation.")
+    return " ".join(tips)
+
+
+# ===================================================================
+# SUMMARY metrics
+# ===================================================================
+
+def compute_summary(
+    position: dict,
+    intensity: dict,
+    shots: dict,
+    player: str,
+) -> dict:
+    # --- best stats ---
+    best = []
+
+    # Service regularity (from valid_pct as proxy)
+    valid = position.get("valid_pct", 0)
+    qual = "Excellente" if valid > 80 else "Bonne base" if valid > 60 else "À améliorer"
+    best.append({"label": "Régularité au Service", "value": f"{valid}%", "qualifier": qual})
+
+    # Speed
+    speed = position.get("speed_max_kmh", 0)
+    qual = "Explosif" if speed > 22 else "Contrôlé" if speed > 15 else "Modéré"
+    best.append({"label": "Vitesse Max", "value": f"{speed} km/h", "qualifier": qual})
+
+    # Volume
+    dist = position.get("distance_km", 0)
+    qual = "Très actif" if dist > 3 else "Actif" if dist > 2 else "Modéré"
+    best.append({"label": "Volume de Jeu", "value": f"{dist} km", "qualifier": qual})
+
+    # --- coach advice ---
+    strengths, improvements = _coach_tips(position, intensity, shots)
+
+    return {
+        "best_stats": best,
+        "progression": None,
+        "coach_advice": {
+            "strengths": strengths,
+            "improvements": improvements,
+            "program_url": None,
+        },
+        "trend_pct": None,
+    }
+
+
+def _coach_tips(pos: dict, intens: dict, shots: dict) -> tuple[list[str], list[str]]:
+    strengths = []
+    improvements = []
+
+    # Strengths
+    if pos.get("valid_pct", 0) > 75:
+        strengths.append(
+            f"Bonne régularité en fond de court ({pos['valid_pct']}% de remises réussies)"
+        )
+    if pos.get("surface_pct", 0) > 65:
+        strengths.append("Excellente couverture du terrain")
+    shot_status = pos.get("shot_status", {})
+    if shot_status.get("retour_direct", 0) > 30:
+        strengths.append(
+            "Recherche intelligente du centre (T) pour sécuriser les échanges"
+        )
+    if intens.get("sprints", {}).get("count", 0) > 15:
+        strengths.append("Bon engagement physique avec des sprints réguliers")
+    if shots.get("speed_max_kmh", 0) > 60:
+        strengths.append("Frappes puissantes disponibles en arme")
+
+    # Improvements
+    if pos.get("dist_to_net_m", 10) > 7:
+        improvements.append("Oser monter au filet après avoir lobé les adversaires")
+    if intens.get("distribution", {}).get("eleve", 0) < 25:
+        improvements.append("Augmenter les phases d'intensité élevée")
+    if shots.get("reaction_avg_s", 1) > 0.7:
+        improvements.append("Préparer la raquette plus tôt sur les balles rapides")
+    improvements.append("Laisser la balle taper la vitre arrière pour se donner du temps")
+
+    # Ensure we have at least 3 each
+    while len(strengths) < 3:
+        strengths.append("Bon engagement au service")
+    while len(improvements) < 3:
+        improvements.append("Varier les angles de frappe")
+
+    return strengths[:4], improvements[:4]
+
+
+# ===================================================================
+# MASTER: compute everything for one match
+# ===================================================================
+
+def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
+    """Compute ALL analytics from loaded CSV dataframes."""
+    pf = csvs.get("players_frames")
+    hits = csvs.get("hits_events")
+    ball = csvs.get("ball3d_xyz")
+    events = csvs.get("all_events")
+    rallies = csvs.get("rallies_selected")
+    heatmap = csvs.get("players_heatmap_cells")
+
+    if pf is None or hits is None:
+        raise ValueError("players_frames and hits_events CSVs are required")
+
+    # Ensure numeric types
+    pf["speed_ms"] = pd.to_numeric(pf.get("speed_ms"), errors="coerce")
+    pf["t"] = pd.to_numeric(pf.get("t"), errors="coerce")
+    pf["in_play"] = pf.get("in_play", True)
+    hits["t_s"] = pd.to_numeric(hits.get("t_s"), errors="coerce")
+
+    players = ["J1", "J2", "J3", "J4"]
+
+    # Match-level stats
+    total_frames = int(pf["frame"].max()) if "frame" in pf.columns else 0
+    duration_s = round(total_frames / FPS, 1) if total_frames else 0
+
+    ball_points = len(ball) if ball is not None else 0
+    ball_coverage = round(ball_points / total_frames * 100, 1) if total_frames else 0
+
+    rallies_count = len(rallies) if rallies is not None else 0
+    if rallies is not None and not rallies.empty:
+        rallies["duration_s"] = pd.to_numeric(rallies["duration_s"], errors="coerce")
+        effective_s = round(float(rallies["duration_s"].sum()))
+    else:
+        effective_s = 0
+
+    # Per-player computations
+    position_data = {}
+    intensity_data = {}
+    shots_data = {}
+    summary_data = {}
+    player_cards = []
+
+    for p in players:
+        pos = compute_position(pf, hits, heatmap, p)
+        intens = compute_intensity(pf, rallies, p)
+        sh = compute_shots(hits, p)
+        summ = compute_summary(pos, intens, sh, p)
+
+        position_data[p] = {
+            "timeline": pos["timeline"],
+            "surface_pct": pos["surface_pct"],
+            "dist_to_net_m": pos["dist_to_net_m"],
+            "shot_status": pos["shot_status"],
+            "valid_pct": pos["valid_pct"],
+            "highlight": pos["highlight"],
+            "speed_avg_kmh": pos["speed_avg_kmh"],
+            "distance_km": pos["distance_km"],
+            "speed_max_kmh": pos["speed_max_kmh"],
+        }
+        intensity_data[p] = intens
+        shots_data[p] = sh
+        summary_data[p] = summ
+
+        # Player card for frontend
+        net_pct = round(100 - pos["dist_to_net_m"] / 10 * 100)
+        role = "FILET" if pos["dist_to_net_m"] < 5 else "FOND DE COURT"
+        player_cards.append({
+            "player_slot": PLAYER_SLOT[p],
+            "player_name": f"Player {PLAYER_SLOT[p]}",
+            "player_id": p,
+            "team": PLAYER_TEAM[p],
+            "movement_data": {
+                "distance_km": pos["distance_km"],
+                "max_speed_kmh": pos["speed_max_kmh"],
+                "avg_speed_kmh": pos["speed_avg_kmh"],
+            },
+            "shots_data": {"total_shots": sh["total"]},
+            "position_data": {"net_presence_pct": net_pct, "role": role},
+            "overall_score": pos["performance_score"],
+        })
+
+    # Team computations
+    team_data = {}
+    for t in ["A", "B"]:
+        team_data[t] = compute_team(pf, hits, rallies, t)
+
+    return {
+        "analytics": {
+            "match_id": "demo-match",
+            "date": "2026-12-12",
+            "venue": "Yalla Padel Sousse",
+            "court": "Court 1",
+            "duration_s": duration_s,
+            "fps": FPS,
+            "ball_coverage_pct": ball_coverage,
+            "rallies_count": rallies_count,
+            "effective_time_s": effective_s,
+            "position": position_data,
+            "intensity": intensity_data,
+            "shots": shots_data,
+            "team": team_data,
+            "summary": summary_data,
+        },
+        "players": player_cards,
+    }
