@@ -387,7 +387,11 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
   const realPos = analyticsData?.position?.[playerId];
   const realSummary = analyticsData?.summary?.[playerId];
 
+  const totalShots = player?.shots || 0;
+  const realShots = analyticsData?.shots?.[playerId];
+
   const displayData = useMemo(() => {
+    const total = realShots?.total ?? totalShots;
     if (realPos?.shot_status) {
       const ss = realPos.shot_status;
       const zones = [
@@ -401,14 +405,21 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
         zones,
         baselineRatio: validPct,
         netRatio: 100 - validPct,
+        legend: [
+          { label: "Retour direct", count: Math.round((ss.retour_direct ?? 0) * total / 100), color: "#10B981" },
+          { label: "Rebond au sol", count: Math.round((ss.rebond_sol ?? 0) * total / 100), color: "#38BDF8" },
+          { label: "Balle au filet", count: Math.round((ss.balle_au_filet ?? 0) * total / 100), color: "#EF4444" },
+          { label: "Directe vitre", count: Math.round((ss.directe_vitre ?? 0) * total / 100), color: "#F59E0B" },
+        ],
       };
     }
     return {
       zones: heatmapData.zones,
       baselineRatio: heatmapData.baselineRatio,
       netRatio: heatmapData.netRatio,
+      legend: null,
     };
-  }, [realPos, heatmapData]);
+  }, [realPos, realShots, totalShots, heatmapData]);
 
   const perfScore = realSummary?.overall_score ?? realPos?.performance_score ?? player?.performanceScore ?? 72;
 
@@ -461,22 +472,17 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
 
             {/* Ball Impacts Legend */}
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 py-2 px-3 sm:px-4 rounded-xl text-[11px] sm:text-xs font-mono text-muted-foreground bg-muted/20 border border-border/30 w-full max-w-xl">
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#10B981] shadow-[0_0_6px_#10B981]" />
-                <span className="font-medium text-foreground">Retour direct (48)</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#38BDF8] shadow-[0_0_6px_#38BDF8]" />
-                <span className="font-medium text-foreground">Rebond au sol (68)</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#EF4444] shadow-[0_0_6px_#EF4444]" />
-                <span className="font-medium text-foreground">Balle au filet (14)</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#F59E0B] shadow-[0_0_6px_#F59E0B]" />
-                <span className="font-medium text-foreground">Directe vitre (8)</span>
-              </div>
+              {(displayData.legend || [
+                { label: "Retour direct", count: 48, color: "#10B981" },
+                { label: "Rebond au sol", count: 68, color: "#38BDF8" },
+                { label: "Balle au filet", count: 14, color: "#EF4444" },
+                { label: "Directe vitre", count: 8, color: "#F59E0B" },
+              ]).map((item) => (
+                <div key={item.label} className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color, boxShadow: `0 0 6px ${item.color}` }} />
+                  <span className="font-medium text-foreground">{item.label} ({item.count})</span>
+                </div>
+              ))}
             </div>
           </div>
 
