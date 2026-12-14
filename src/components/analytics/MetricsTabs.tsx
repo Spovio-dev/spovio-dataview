@@ -1,7 +1,7 @@
-import { MapPin, Zap, Target, Users, BarChart3 } from 'lucide-react';
+import { MapPin, Zap, Target, Users, BarChart3, TrendingUp, Crosshair } from 'lucide-react';
 import { motion } from 'framer-motion';
 
-export type TabType = 'position' | 'intensity' | 'shots' | 'team' | 'summary';
+export type TabType = 'position' | 'intensity' | 'shots' | 'contribution' | 'serve_returns' | 'team' | 'summary';
 
 interface MetricsTabsProps {
   activeTab: TabType;
@@ -13,6 +13,8 @@ const tabs = [
   { id: 'position' as TabType, label: 'Position', shortLabel: 'Pos.', icon: MapPin, badge: 12 },
   { id: 'intensity' as TabType, label: 'Intensité', shortLabel: 'Intens.', icon: Zap, badge: 8 },
   { id: 'shots' as TabType, label: 'Frappes', shortLabel: 'Frappes', icon: Target, badge: 24 },
+  { id: 'contribution' as TabType, label: 'Contribution', shortLabel: 'Contrib.', icon: TrendingUp, badge: 6 },
+  { id: 'serve_returns' as TabType, label: 'Service', shortLabel: 'Service', icon: Crosshair, badge: 6 },
   { id: 'team' as TabType, label: 'Équipe', shortLabel: 'Équipe', icon: Users, badge: 6 },
   { id: 'summary' as TabType, label: 'Résumé', shortLabel: 'Résumé', icon: BarChart3, badge: 5 },
 ];
@@ -21,8 +23,8 @@ export function MetricsTabs({ activeTab, onTabChange, embeddedInHeader = false }
   const content = (
     <>
       {/* Mobile Integrated Tab Strip (< sm) */}
-      <div className="sm:hidden w-full border-t border-border/40 pt-1.5 pb-0.5">
-        <div className="grid grid-cols-5 gap-0.5">
+      <div className="sm:hidden w-full border-t border-border/40 pt-1.5 pb-0.5 overflow-x-auto">
+        <div className="flex gap-0.5 min-w-max">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -31,7 +33,7 @@ export function MetricsTabs({ activeTab, onTabChange, embeddedInHeader = false }
               <button
                 key={tab.id}
                 onClick={() => onTabChange(tab.id)}
-                className={`relative flex flex-col items-center justify-center py-1.5 px-0.5 transition-all cursor-pointer ${
+                className={`relative flex flex-col items-center justify-center py-1.5 px-2 min-w-[52px] transition-all cursor-pointer ${
                   isActive ? 'text-primary font-bold' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >

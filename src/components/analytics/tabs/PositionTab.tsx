@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { TrendingUp, Activity, Compass, Target, Sparkles } from 'lucide-react';
+import { TrendingUp, Activity, Compass, Target, Sparkles, ArrowLeftRight, ArrowUpDown } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
@@ -105,6 +105,49 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           color="emerald"
         />
       </div>
+
+      {/* Coverage Section */}
+      {realPos?.coverage && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.35 }}
+          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        >
+          <h3 className="font-extrabold mb-4 tracking-wide text-foreground flex items-center gap-2">
+            <Compass className="w-5 h-5 text-primary" />
+            COUVERTURE DU TERRAIN
+          </h3>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="text-center">
+              <div className="flex items-center justify-center gap-2 mb-2">
+                <ArrowLeftRight className="w-4 h-4 text-cyan-500" />
+                <span className="text-sm text-muted-foreground font-medium">Horizontale</span>
+              </div>
+              <div className="text-3xl font-black text-foreground">{realPos.coverage.horizontal_pct}%</div>
+              <div className="mt-2 w-full bg-muted rounded-full h-2">
+                <div
+                  className="bg-cyan-500 h-2 rounded-full transition-all"
+                  style={{ width: `${Math.min(100, realPos.coverage.horizontal_pct)}%` }}
+                />
+              </div>
+            </div>
+            <div className="text-center">
+              <div className="flex items-center justify-center gap-2 mb-2">
+                <ArrowUpDown className="w-4 h-4 text-emerald-500" />
+                <span className="text-sm text-muted-foreground font-medium">Verticale</span>
+              </div>
+              <div className="text-3xl font-black text-foreground">{realPos.coverage.vertical_pct}%</div>
+              <div className="mt-2 w-full bg-muted rounded-full h-2">
+                <div
+                  className="bg-emerald-500 h-2 rounded-full transition-all"
+                  style={{ width: `${Math.min(100, realPos.coverage.vertical_pct)}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      )}
 
       {/* Position Evolution Chart */}
       <motion.div

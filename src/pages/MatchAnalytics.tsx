@@ -6,6 +6,8 @@ import { MetricsTabs, TabType } from '@/components/analytics/MetricsTabs';
 import { PositionTab } from '@/components/analytics/tabs/PositionTab';
 import { IntensityTab } from '@/components/analytics/tabs/IntensityTab';
 import { ShotsTab } from '@/components/analytics/tabs/ShotsTab';
+import { ContributionTab } from '@/components/analytics/tabs/ContributionTab';
+import { ServeReturnsTab } from '@/components/analytics/tabs/ServeReturnsTab';
 import { TeamTab } from '@/components/analytics/tabs/TeamTab';
 import { SummaryTab } from '@/components/analytics/tabs/SummaryTab';
 import { useParams } from 'react-router-dom';
@@ -192,6 +194,8 @@ export default function MatchAnalytics() {
             {activeTab === 'position' && <PositionTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
             {activeTab === 'intensity' && <IntensityTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
             {activeTab === 'shots' && <ShotsTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
+            {activeTab === 'contribution' && <ContributionTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
+            {activeTab === 'serve_returns' && <ServeReturnsTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
             {activeTab === 'team' && <TeamTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
             {activeTab === 'summary' && <SummaryTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
           </motion.div>

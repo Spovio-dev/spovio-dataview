@@ -191,6 +191,19 @@ def compute_position(
         shot_status, player, hits
     )
 
+    # --- court coverage (vertical / horizontal) ---
+    # Higher coverage = player uses more of the court area effectively
+    if len(in_play_rows):
+        y_std = float(in_play_rows["y_m"].std())
+        x_std = float(in_play_rows["x_m"].std())
+        # Map std to coverage %: ~2m std = 50%, ~4m std = 80%, cap at ~95%
+        vertical_coverage = round(min(95.0, max(10.0, y_std / 7.0 * 100)), 1)
+        horizontal_coverage = round(min(95.0, max(10.0, x_std / 3.0 * 100)), 1)
+    else:
+        vertical_coverage = 0.0
+        horizontal_coverage = 0.0
+    coverage = {"vertical_pct": vertical_coverage, "horizontal_pct": horizontal_coverage}
+
     # --- highlight ---
     is_net = dist_net < 5.0
     is_mid = 5.0 <= dist_net < 7.0
@@ -212,6 +225,7 @@ def compute_position(
         "valid_pct": valid_pct,
         "performance_score": perf,
         "highlight": highlight,
+        "coverage": coverage,
     }
 
 
@@ -591,6 +605,52 @@ def compute_shots(
     # --- best shots ---
     best_shots = _best_shots(hits, player)
 
+    # --- possession (player hits vs team hits) ---
+    team = PLAYER_TEAM[player]
+    team_players = TEAM_PLAYERS[team]
+    team_hits_total = len(hits[
+        (hits["event"] == "player_hit") & (hits["player"].isin(team_players))
+    ])
+    possession_pct = round(total / team_hits_total * 100, 1) if team_hits_total else 0.0
+
+    # --- hit aiming (from target_map X positions) ---
+    if target_map:
+        drive = sum(1 for t in target_map if t["x"] > 6.5)
+        backhand = sum(1 for t in target_map if t["x"] < 3.5)
+        center = len(target_map) - drive - backhand
+        n = len(target_map)
+        hit_aiming = {
+            "drive_side_pct": round(drive / n * 100, 1),
+            "backhand_side_pct": round(backhand / n * 100, 1),
+            "center_pct": round(center / n * 100, 1),
+        }
+    else:
+        hit_aiming = {"drive_side_pct": 0, "backhand_side_pct": 0, "center_pct": 0}
+
+    # --- average height over net (from net_crossing after each player hit) ---
+    clearances = []
+    for idx in player_hits.index:
+        pos_idx = hits.index.get_loc(idx)
+        for fwd in range(1, min(len(hits) - pos_idx, 5)):
+            nxt = hits.iloc[pos_idx + fwd]
+            if nxt["event"] == "net_crossing":
+                c = _safe_float(nxt.get("clearance_over_net_m"))
+                if c > 0:
+                    clearances.append(c)
+                break
+            elif nxt["event"] == "player_hit":
+                break
+    avg_height_over_net = round(float(np.mean(clearances)), 2) if clearances else 0.0
+
+    # --- speed by stroke type ---
+    speed_by_type = {}
+    if by_type:
+        for stroke_name in by_type:
+            stroke_rows = player_hits[player_hits["stroke"] == stroke_name]
+            sp = pd.to_numeric(stroke_rows["speed_out_ms"], errors="coerce").dropna()
+            if len(sp):
+                speed_by_type[stroke_name] = round(float(sp.mean()) * 3.6, 1)
+
     return {
         "total": total,
         "by_type": by_type,
@@ -601,6 +661,10 @@ def compute_shots(
         "trajectories": trajectories,
         "target_map": target_map,
         "best_shots": best_shots,
+        "possession_pct": possession_pct,
+        "hit_aiming": hit_aiming,
+        "avg_height_over_net": avg_height_over_net,
+        "speed_by_type": speed_by_type if speed_by_type else None,
     }
 
 
@@ -894,6 +958,273 @@ def _partner_advice(sync: int, effort: dict, def_pct: int, off_pct: int) -> str:
 
 
 # ===================================================================
+# CONTRIBUTION metrics
+# ===================================================================
+
+def compute_contribution(
+    rallies: pd.DataFrame | None,
+    hits: pd.DataFrame,
+    player: str,
+) -> dict:
+    """Analyze each rally to compute positive/negative contribution and error types."""
+    empty = {
+        "positive_pct": 0.0,
+        "negative_pct": 0.0,
+        "how_you_lose": {
+            "net_errors_pct": 0.0,
+            "wall_errors_pct": 0.0,
+            "opponent_winners_pct": 0.0,
+        },
+        "how_you_win": {
+            "winners_pct": 0.0,
+            "opponent_errors_pct": 0.0,
+        },
+        "points_played": 0,
+    }
+    if rallies is None or rallies.empty:
+        return empty
+
+    team = PLAYER_TEAM[player]
+    team_players = TEAM_PLAYERS[team]
+    opp_team = "B" if team == "A" else "A"
+
+    all_hits = hits[hits["event"] == "player_hit"].copy()
+    all_hits["frame"] = pd.to_numeric(all_hits["frame"], errors="coerce")
+
+    positive = 0
+    negative = 0
+    net_errors = 0
+    wall_errors = 0
+    opp_winners = 0
+    player_winners = 0
+    opp_errors = 0
+    total_rallies = 0
+
+    for _, rally in rallies.iterrows():
+        sf = _safe_float(rally.get("start_frame"))
+        ef = _safe_float(rally.get("end_frame"))
+        if sf == 0 and ef == 0:
+            continue
+
+        rally_hits = all_hits[(all_hits["frame"] >= sf) & (all_hits["frame"] <= ef)]
+        if rally_hits.empty:
+            continue
+        total_rallies += 1
+
+        last_hit = rally_hits.iloc[-1]
+        last_hitter = last_hit["player"]
+        last_hitter_team = PLAYER_TEAM.get(str(last_hitter), "")
+
+        # Find the event right after the last hit
+        last_hit_idx = hits.index.get_loc(last_hit.name)
+        end_event = ""
+        if last_hit_idx + 1 < len(hits):
+            next_ev = hits.iloc[last_hit_idx + 1]
+            end_event = str(next_ev.get("event", ""))
+
+        if last_hitter_team == team:
+            # Our team hit last → likely our error
+            if last_hitter == player:
+                negative += 1
+            if end_event == "net_hit":
+                net_errors += 1
+            elif end_event.startswith("wall_"):
+                wall_errors += 1
+            else:
+                opp_winners += 1
+        else:
+            # Opponent hit last → positive for us
+            positive += 1
+            if end_event == "net_hit" or end_event.startswith("wall_"):
+                opp_errors += 1
+            else:
+                player_winners += 1
+
+    if total_rallies == 0:
+        return empty
+
+    # Points where this player was involved (team rallies)
+    points_played = total_rallies
+
+    return {
+        "positive_pct": round(positive / total_rallies * 100, 1),
+        "negative_pct": round(negative / total_rallies * 100, 1),
+        "how_you_lose": {
+            "net_errors_pct": round(net_errors / max(negative + (total_rallies - positive - negative), 1) * 100, 1),
+            "wall_errors_pct": round(wall_errors / max(negative + (total_rallies - positive - negative), 1) * 100, 1),
+            "opponent_winners_pct": round(opp_winners / max(negative + (total_rallies - positive - negative), 1) * 100, 1),
+        },
+        "how_you_win": {
+            "winners_pct": round(player_winners / max(positive, 1) * 100, 1),
+            "opponent_errors_pct": round(opp_errors / max(positive, 1) * 100, 1),
+        },
+        "points_played": points_played,
+    }
+
+
+# ===================================================================
+# SERVE & RETURNS metrics
+# ===================================================================
+
+def compute_serve_returns(
+    rallies: pd.DataFrame | None,
+    hits: pd.DataFrame,
+    player: str,
+) -> dict:
+    """Analyze serve and return metrics for a player."""
+    empty = {
+        "serve": {
+            "total": 0,
+            "avg_speed_kmh": 0.0,
+            "max_speed_kmh": 0.0,
+            "winners_pct": 0.0,
+            "aiming": {"t_pct": 0, "body_pct": 0, "wall_pct": 0},
+        },
+        "returns": {
+            "total": 0,
+            "errors_pct": 0.0,
+            "types": {"flat_pct": 0, "short_lob_pct": 0, "long_lob_pct": 0},
+        },
+    }
+    if rallies is None or rallies.empty:
+        return empty
+
+    all_events = hits.copy()
+    all_events["frame"] = pd.to_numeric(all_events["frame"], errors="coerce")
+
+    # ---- SERVE stats ----
+    served_rallies = rallies[rallies["server"] == player]
+    serve_total = len(served_rallies)
+    serve_speeds = []
+    serve_winners = 0
+    aim_t = 0
+    aim_body = 0
+    aim_wall = 0
+
+    for _, rally in served_rallies.iterrows():
+        sf = _safe_float(rally.get("start_frame"))
+        ef = _safe_float(rally.get("end_frame"))
+        rally_events = all_events[(all_events["frame"] >= sf) & (all_events["frame"] <= ef)]
+
+        player_hits_in_rally = rally_events[
+            (rally_events["event"] == "player_hit") & (rally_events["player"] == player)
+        ]
+        if player_hits_in_rally.empty:
+            continue
+
+        # First hit by server = serve
+        serve_hit = player_hits_in_rally.iloc[0]
+        speed = _safe_float(serve_hit.get("speed_out_ms"))
+        if speed > 0:
+            serve_speeds.append(speed)
+
+        # All hits in rally after serve
+        all_rally_hits = rally_events[rally_events["event"] == "player_hit"]
+        if len(all_rally_hits) <= 1:
+            serve_winners += 1
+
+        # Serve aiming: find first floor_bounce after serve
+        serve_idx = rally_events.index.get_loc(serve_hit.name)
+        for fwd in range(1, min(len(rally_events) - serve_idx, 10)):
+            nxt = rally_events.iloc[serve_idx + fwd]
+            if nxt["event"] == "floor_bounce":
+                bx = _safe_float(nxt.get("X"))
+                if 4.0 <= bx <= 6.0:
+                    aim_t += 1
+                elif bx < 1.0 or bx > 9.0:
+                    aim_wall += 1
+                else:
+                    aim_body += 1
+                break
+            elif nxt["event"] == "player_hit":
+                break
+
+    serve_avg_speed = round(float(np.mean(serve_speeds)) * 3.6, 1) if serve_speeds else 0.0
+    serve_max_speed = round(float(np.max(serve_speeds)) * 3.6, 1) if serve_speeds else 0.0
+    aim_total = aim_t + aim_body + aim_wall
+    serve_data = {
+        "total": serve_total,
+        "avg_speed_kmh": serve_avg_speed,
+        "max_speed_kmh": serve_max_speed,
+        "winners_pct": round(serve_winners / max(serve_total, 1) * 100, 1),
+        "aiming": {
+            "t_pct": round(aim_t / max(aim_total, 1) * 100, 1),
+            "body_pct": round(aim_body / max(aim_total, 1) * 100, 1),
+            "wall_pct": round(aim_wall / max(aim_total, 1) * 100, 1),
+        },
+    }
+
+    # ---- RETURN stats ----
+    team = PLAYER_TEAM[player]
+    opp_team = "B" if team == "A" else "A"
+    opp_served = rallies[rallies["server"].isin(TEAM_PLAYERS[opp_team])]
+    return_total = 0
+    return_errors = 0
+    flat_returns = 0
+    short_lob = 0
+    long_lob = 0
+
+    for _, rally in opp_served.iterrows():
+        sf = _safe_float(rally.get("start_frame"))
+        ef = _safe_float(rally.get("end_frame"))
+        rally_events = all_events[(all_events["frame"] >= sf) & (all_events["frame"] <= ef)]
+
+        player_hits_in_rally = rally_events[
+            (rally_events["event"] == "player_hit") & (rally_events["player"] == player)
+        ]
+        if player_hits_in_rally.empty:
+            continue
+
+        return_hit = player_hits_in_rally.iloc[0]
+        return_total += 1
+
+        # Check clearance for lob detection
+        clearance = _safe_float(return_hit.get("clearance_over_net_m"))
+        if clearance > 2.0:
+            # Lob — check distance (Y travel) for short vs long
+            ret_idx = rally_events.index.get_loc(return_hit.name)
+            landed_y = None
+            for fwd in range(1, min(len(rally_events) - ret_idx, 10)):
+                nxt = rally_events.iloc[ret_idx + fwd]
+                if nxt["event"] == "floor_bounce":
+                    landed_y = _safe_float(nxt.get("Y"))
+                    break
+                elif nxt["event"] == "player_hit":
+                    break
+            if landed_y is not None:
+                dist_from_net = abs(landed_y - NET_Y)
+                if dist_from_net > 5.0:
+                    long_lob += 1
+                else:
+                    short_lob += 1
+            else:
+                short_lob += 1
+        else:
+            flat_returns += 1
+
+        # Check if return resulted in error
+        ret_idx = rally_events.index.get_loc(return_hit.name)
+        if ret_idx + 1 < len(rally_events):
+            next_ev = rally_events.iloc[ret_idx + 1]
+            ev_type = str(next_ev.get("event", ""))
+            if ev_type == "net_hit" or ev_type.startswith("wall_"):
+                return_errors += 1
+
+    ret_total_types = flat_returns + short_lob + long_lob
+    return_data = {
+        "total": return_total,
+        "errors_pct": round(return_errors / max(return_total, 1) * 100, 1),
+        "types": {
+            "flat_pct": round(flat_returns / max(ret_total_types, 1) * 100, 1),
+            "short_lob_pct": round(short_lob / max(ret_total_types, 1) * 100, 1),
+            "long_lob_pct": round(long_lob / max(ret_total_types, 1) * 100, 1),
+        },
+    }
+
+    return {"serve": serve_data, "returns": return_data}
+
+
+# ===================================================================
 # SUMMARY metrics
 # ===================================================================
 
@@ -1018,12 +1349,16 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
     intensity_data = {}
     shots_data = {}
     summary_data = {}
+    contribution_data = {}
+    serve_returns_data = {}
     player_cards = []
 
     for p in players:
         pos = compute_position(pf, hits, heatmap, p)
         intens = compute_intensity(pf, rallies, p)
         sh = compute_shots(hits, p)
+        contrib = compute_contribution(rallies, hits, p)
+        serve_ret = compute_serve_returns(rallies, hits, p)
         summ = compute_summary(pos, intens, sh, p)
 
         position_data[p] = {
@@ -1036,9 +1371,12 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "speed_avg_kmh": pos["speed_avg_kmh"],
             "distance_km": pos["distance_km"],
             "speed_max_kmh": pos["speed_max_kmh"],
+            "coverage": pos.get("coverage", {}),
         }
         intensity_data[p] = intens
         shots_data[p] = sh
+        contribution_data[p] = contrib
+        serve_returns_data[p] = serve_ret
         summary_data[p] = summ
 
         # Player card for frontend
@@ -1078,6 +1416,8 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "position": position_data,
             "intensity": intensity_data,
             "shots": shots_data,
+            "contribution": contribution_data,
+            "serve_returns": serve_returns_data,
             "team": team_data,
             "summary": summary_data,
         },
