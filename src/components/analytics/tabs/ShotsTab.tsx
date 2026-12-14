@@ -1371,6 +1371,47 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         </div>
       </motion.div>
 
+      {/* Hit Zone + Ball Height (cross-CSV) */}
+      {realData?.hit_zone && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.35 }}
+          className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-5 shadow-sm space-y-4"
+        >
+          <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-2">
+            <Activity className="w-4 h-4 text-primary" />
+            Zone de Frappe & Hauteur de Balle
+          </h3>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="bg-rose-500/10 rounded-xl p-3 text-center">
+              <p className="text-xl font-extrabold text-rose-500">{realData.hit_zone.net_pct}%</p>
+              <p className="text-[10px] text-muted-foreground font-semibold uppercase">Au Filet</p>
+            </div>
+            <div className="bg-amber-500/10 rounded-xl p-3 text-center">
+              <p className="text-xl font-extrabold text-amber-500">{realData.hit_zone.mid_pct}%</p>
+              <p className="text-[10px] text-muted-foreground font-semibold uppercase">Mi-court</p>
+            </div>
+            <div className="bg-primary/10 rounded-xl p-3 text-center">
+              <p className="text-xl font-extrabold text-primary">{realData.hit_zone.back_pct}%</p>
+              <p className="text-[10px] text-muted-foreground font-semibold uppercase">Fond</p>
+            </div>
+          </div>
+          {realData.ball_height && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex items-center justify-between bg-muted/30 rounded-xl px-4 py-2.5">
+                <span className="text-xs font-semibold text-muted-foreground uppercase">Hauteur max moy.</span>
+                <span className="text-sm font-extrabold text-foreground">{realData.ball_height.avg_max_m} m</span>
+              </div>
+              <div className="flex items-center justify-between bg-muted/30 rounded-xl px-4 py-2.5">
+                <span className="text-xs font-semibold text-muted-foreground uppercase">Balles hautes</span>
+                <span className="text-sm font-extrabold text-foreground">{realData.ball_height.high_ball_pct}%</span>
+              </div>
+            </div>
+          )}
+        </motion.div>
+      )}
+
       {/* Match Highlights / Shorts Carousel */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}

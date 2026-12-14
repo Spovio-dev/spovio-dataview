@@ -212,6 +212,37 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
           </div>
         </div>
       </motion.div>
+
+      {/* Net Approach (cross-CSV) */}
+      {data?.net_approach && data.net_approach.total > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.25 }}
+          className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5"
+        >
+          <div className="flex items-center gap-2 mb-4">
+            <Zap className="w-4 h-4 text-primary" />
+            <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+              Montées au Filet
+            </h3>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="bg-primary/10 rounded-xl p-4 text-center">
+              <p className="text-2xl font-extrabold text-primary">{data.net_approach.total}</p>
+              <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Montées</p>
+            </div>
+            <div className="bg-emerald-500/10 rounded-xl p-4 text-center">
+              <p className="text-2xl font-extrabold text-emerald-500">{data.net_approach.wins}</p>
+              <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Gagnées</p>
+            </div>
+            <div className={`rounded-xl p-4 text-center ${data.net_approach.win_pct >= 50 ? 'bg-emerald-500/10' : 'bg-amber-500/10'}`}>
+              <p className={`text-2xl font-extrabold ${data.net_approach.win_pct >= 50 ? 'text-emerald-500' : 'text-amber-500'}`}>{data.net_approach.win_pct}%</p>
+              <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Taux</p>
+            </div>
+          </div>
+        </motion.div>
+      )}
     </div>
   );
 }

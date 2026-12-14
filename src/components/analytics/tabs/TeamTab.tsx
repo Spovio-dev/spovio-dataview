@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Users, Ruler, BarChart2, Sparkles, User, CheckCircle2 } from 'lucide-react';
+import { Users, Ruler, BarChart2, Sparkles, User, CheckCircle2, ArrowLeftRight, ArrowUpDown, Target } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 
@@ -10,7 +10,7 @@ interface TeamTabProps {
 }
 
 export function TeamTab({ player, analyticsData }: TeamTabProps) {
-  const { syncScore, avgDistance, defPct, offPct, dData, zoneOptimal, zoneFar, zoneClose, effortYou, effortPartner, effortFrappes, effortDistance, effortSprints, adviceText } = useMemo(() => {
+  const { syncScore, avgDistance, defPct, offPct, dData, zoneOptimal, zoneFar, zoneClose, effortYou, effortPartner, effortFrappes, effortDistance, effortSprints, adviceText, coordination } = useMemo(() => {
     const teamKey = player.team || 'A';
     const realTeam = analyticsData?.team?.[teamKey];
 
@@ -39,6 +39,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
         effortDistance: { you: effortDetails.distance?.[playerId] ?? 50, partner: effortDetails.distance?.[partnerId] ?? 50 },
         effortSprints: { you: effortDetails.sprints?.[playerId] ?? 50, partner: effortDetails.sprints?.[partnerId] ?? 50 },
         adviceText: realTeam.advice || 'Bonne coordination ! Continuez à maintenir votre formation.',
+        coordination: realTeam.coordination || null,
       };
     }
 
@@ -74,6 +75,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
       effortDistance: { you: 62, partner: 38 },
       effortSprints: { you: 55, partner: 45 },
       adviceText: 'Montez ensemble au filet après un bon lob pour couvrir l\'espace central.',
+      coordination: null,
     };
   }, [player, analyticsData]);
 
@@ -275,6 +277,93 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
           <p className="text-sm font-medium">{Math.abs(effortYou - effortPartner) > 15 ? 'Déséquilibre notable : pensez à alterner les montées au filet.' : 'Équilibre bon, mais pensez à alterner les montées au filet.'}</p>
         </div>
       </motion.div>
+
+      {/* Cross-CSV: Team Coordination */}
+      {coordination && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.4 }}
+          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        >
+          <div className="flex items-center gap-2 mb-4">
+            <Target className="w-5 h-5 text-cyan-500" />
+            <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
+              COORDINATION SPATIALE (Fusion CSV)
+            </h3>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 mb-4">
+            <div className="p-3 bg-primary/10 border border-primary/20 rounded-xl text-center">
+              <div className="flex items-center justify-center gap-1 mb-1">
+                <Ruler className="w-4 h-4 text-primary" />
+                <span className="text-xs text-muted-foreground">Distance moy.</span>
+              </div>
+              <div className="text-2xl font-bold text-primary" style={{ fontFamily: 'Bebas Neue, sans-serif' }}>
+                {coordination.avg_dist_m?.toFixed(1) ?? '—'}m
+              </div>
+            </div>
+            <div className="p-3 bg-cyan-500/10 border border-cyan-500/20 rounded-xl text-center">
+              <div className="flex items-center justify-center gap-1 mb-1">
+                <ArrowLeftRight className="w-4 h-4 text-cyan-500" />
+                <span className="text-xs text-muted-foreground">Écart latéral</span>
+              </div>
+              <div className="text-2xl font-bold text-cyan-600 dark:text-cyan-400" style={{ fontFamily: 'Bebas Neue, sans-serif' }}>
+                {coordination.x_spread_m?.toFixed(1) ?? '—'}m
+              </div>
+            </div>
+            <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-center">
+              <div className="flex items-center justify-center gap-1 mb-1">
+                <ArrowUpDown className="w-4 h-4 text-amber-500" />
+                <span className="text-xs text-muted-foreground">Écart profondeur</span>
+              </div>
+              <div className="text-2xl font-bold text-amber-600 dark:text-amber-400" style={{ fontFamily: 'Bebas Neue, sans-serif' }}>
+                {coordination.y_spread_m?.toFixed(1) ?? '—'}m
+              </div>
+            </div>
+            <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-center">
+              <div className="flex items-center justify-center gap-1 mb-1">
+                <Users className="w-4 h-4 text-emerald-500" />
+                <span className="text-xs text-muted-foreground">Formation mixte</span>
+              </div>
+              <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400" style={{ fontFamily: 'Bebas Neue, sans-serif' }}>
+                {(100 - (coordination.both_net_pct ?? 0) - (coordination.both_back_pct ?? 0)).toFixed(0)}%
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            <div>
+              <div className="flex items-center justify-between text-sm mb-1">
+                <span className="text-muted-foreground">Les deux au filet</span>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400">{coordination.both_net_pct?.toFixed(1) ?? 0}%</span>
+              </div>
+              <div className="h-3 bg-muted rounded-full overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${coordination.both_net_pct ?? 0}%` }}
+                  transition={{ duration: 1 }}
+                  className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full"
+                />
+              </div>
+            </div>
+            <div>
+              <div className="flex items-center justify-between text-sm mb-1">
+                <span className="text-muted-foreground">Les deux au fond</span>
+                <span className="font-bold text-primary">{coordination.both_back_pct?.toFixed(1) ?? 0}%</span>
+              </div>
+              <div className="h-3 bg-muted rounded-full overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${coordination.both_back_pct ?? 0}%` }}
+                  transition={{ duration: 1 }}
+                  className="h-full bg-gradient-to-r from-primary to-cyan-500 rounded-full"
+                />
+              </div>
+            </div>
+          </div>
+        </motion.div>
+      )}
     </div>
   );
 }

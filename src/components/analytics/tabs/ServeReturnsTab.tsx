@@ -272,6 +272,33 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
           ))}
         </div>
       </motion.div>
+
+      {/* Serve+1 (cross-CSV) */}
+      {data?.serve_plus_one && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.25 }}
+          className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5"
+        >
+          <div className="flex items-center gap-2 mb-4">
+            <ArrowUpRight className="w-4 h-4 text-emerald-500" />
+            <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+              Service +1 (après le service)
+            </h3>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-emerald-500/10 rounded-xl p-4 text-center">
+              <p className="text-2xl font-extrabold text-emerald-500">{data.serve_plus_one.net_approach_pct}%</p>
+              <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Montée au filet</p>
+            </div>
+            <div className="bg-cyan-500/10 rounded-xl p-4 text-center">
+              <p className="text-2xl font-extrabold text-cyan-500">{data.serve_plus_one.avg_speed_kmh} km/h</p>
+              <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Vitesse moy. après service</p>
+            </div>
+          </div>
+        </motion.div>
+      )}
     </div>
   );
 }

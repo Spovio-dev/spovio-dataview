@@ -1269,6 +1269,205 @@ def compute_serve_returns(
 
 
 # ===================================================================
+# CROSS-CSV FUSION metrics
+# ===================================================================
+
+def compute_cross_csv(
+    pf: pd.DataFrame,
+    hits: pd.DataFrame,
+    rallies: pd.DataFrame | None,
+    ball: pd.DataFrame | None,
+    player: str,
+) -> dict:
+    """Cross-CSV fusion analytics combining 2+ data sources."""
+    result: dict[str, Any] = {}
+
+    all_events = hits.copy()
+    all_events["frame"] = pd.to_numeric(all_events["frame"], errors="coerce")
+    team = PLAYER_TEAM[player]
+
+    # ---- Reaction time (players_frames + hits_events) ----
+    opp_hits = all_events[
+        (all_events["event"] == "player_hit")
+        & (all_events["player"].notna())
+        & (~all_events["player"].isin(TEAM_PLAYERS[team]))
+    ].sort_values("frame")
+    reaction_times: list[float] = []
+    for _, h in opp_hits.iterrows():
+        hf = h["frame"]
+        after = pf[
+            (pf["player"] == player)
+            & (pf["frame"] >= hf)
+            & (pf["frame"] <= hf + 15)
+        ]
+        if len(after) < 3:
+            continue
+        speeds = after["speed_ms"].values
+        for j in range(1, len(speeds)):
+            if speeds[j] > speeds[0] + 0.5:
+                reaction_times.append((after.iloc[j]["frame"] - hf) / FPS)
+                break
+    result["reaction_time"] = {
+        "avg_s": round(float(np.mean(reaction_times)), 2) if reaction_times else 0,
+        "min_s": round(float(np.min(reaction_times)), 2) if reaction_times else 0,
+        "max_s": round(float(np.max(reaction_times)), 2) if reaction_times else 0,
+        "samples": len(reaction_times),
+    }
+
+    # ---- Hit zone (players_frames + hits_events) ----
+    player_hit_frames = all_events[
+        (all_events["event"] == "player_hit") & (all_events["player"] == player)
+    ]["frame"].values
+    net_zone = mid_zone = back_zone = 0
+    for f in player_hit_frames:
+        pos = pf[(pf["player"] == player) & (pf["frame"] >= f - 2) & (pf["frame"] <= f + 2)]
+        if pos.empty:
+            continue
+        y = pos.iloc[0]["y_m"]
+        if 7.5 < y < 12.5:
+            net_zone += 1
+        elif (team == "A" and y < 5) or (team == "B" and y > 15):
+            back_zone += 1
+        else:
+            mid_zone += 1
+    total_zone = net_zone + mid_zone + back_zone
+    result["hit_zone"] = {
+        "net_pct": round(net_zone / max(total_zone, 1) * 100, 1),
+        "mid_pct": round(mid_zone / max(total_zone, 1) * 100, 1),
+        "back_pct": round(back_zone / max(total_zone, 1) * 100, 1),
+    }
+
+    # ---- Net approach win rate (players_frames + rallies + hits) ----
+    net_approaches = 0
+    net_wins = 0
+    if rallies is not None and not rallies.empty:
+        for _, r in rallies.iterrows():
+            sf = _safe_float(r.get("start_frame"))
+            ef = _safe_float(r.get("end_frame"))
+            pr = pf[(pf["player"] == player) & (pf["frame"] >= sf) & (pf["frame"] <= ef)]
+            if pr.empty:
+                continue
+            at_net = pr[pr["y_m"].between(7.5, 12.5)]
+            if len(at_net) > 5:
+                net_approaches += 1
+                rh = all_events[
+                    (all_events["frame"] >= sf)
+                    & (all_events["frame"] <= ef)
+                    & (all_events["event"] == "player_hit")
+                ].sort_values("frame")
+                if not rh.empty:
+                    last = rh.iloc[-1]["player"]
+                    last_team = PLAYER_TEAM.get(str(last), "?")
+                    if last_team != team:
+                        net_wins += 1
+    result["net_approach"] = {
+        "total": net_approaches,
+        "wins": net_wins,
+        "win_pct": round(net_wins / max(net_approaches, 1) * 100, 1),
+    }
+
+    # ---- Fatigue (players_frames + rallies) ----
+    if rallies is not None and not rallies.empty:
+        speeds_per_rally: list[float] = []
+        for _, r in rallies.iterrows():
+            sf = _safe_float(r.get("start_frame"))
+            ef = _safe_float(r.get("end_frame"))
+            pr = pf[(pf["player"] == player) & (pf["frame"] >= sf) & (pf["frame"] <= ef)]
+            if len(pr) > 5:
+                speeds_per_rally.append(float(pr["speed_ms"].mean()))
+        if len(speeds_per_rally) >= 4:
+            mid = len(speeds_per_rally) // 2
+            first_half = float(np.mean(speeds_per_rally[:mid]))
+            second_half = float(np.mean(speeds_per_rally[mid:]))
+            change_pct = round((second_half - first_half) / max(first_half, 0.01) * 100, 1)
+        else:
+            first_half = second_half = 0.0
+            change_pct = 0.0
+        result["fatigue"] = {
+            "first_half_kmh": round(first_half * 3.6, 1),
+            "second_half_kmh": round(second_half * 3.6, 1),
+            "change_pct": change_pct,
+        }
+    else:
+        result["fatigue"] = {"first_half_kmh": 0, "second_half_kmh": 0, "change_pct": 0}
+
+    # ---- Ball height / arc (ball3d_xyz + hits_events) ----
+    if ball is not None and not ball.empty:
+        ball_df = ball.copy()
+        ball_df["frame"] = pd.to_numeric(ball_df["frame"], errors="coerce")
+        ph = all_events[(all_events["event"] == "player_hit") & (all_events["player"] == player)]
+        heights: list[float] = []
+        for _, h in ph.iterrows():
+            hf = h["frame"]
+            arc = ball_df[(ball_df["frame"] >= hf) & (ball_df["frame"] <= hf + 30)]
+            if len(arc) > 0:
+                heights.append(float(arc["Z_m"].max()))
+        high_count = sum(1 for h in heights if h > 3.0)
+        result["ball_height"] = {
+            "avg_max_m": round(float(np.mean(heights)), 2) if heights else 0,
+            "high_ball_pct": round(high_count / max(len(heights), 1) * 100, 1),
+            "total_analyzed": len(heights),
+        }
+    else:
+        result["ball_height"] = {"avg_max_m": 0, "high_ball_pct": 0, "total_analyzed": 0}
+
+    # ---- Serve+1 (rallies + hits + players_frames) ----
+    if rallies is not None and not rallies.empty:
+        served = rallies[rallies["server"] == player]
+        post_speeds: list[float] = []
+        to_net = 0
+        for _, r in served.iterrows():
+            sf = _safe_float(r.get("start_frame"))
+            post = pf[(pf["player"] == player) & (pf["frame"] >= sf + 25) & (pf["frame"] <= sf + 50)]
+            pre = pf[(pf["player"] == player) & (pf["frame"] >= sf) & (pf["frame"] <= sf + 10)]
+            if len(post) > 0 and len(pre) > 0:
+                post_speeds.append(float(post["speed_ms"].mean()))
+                pre_y = float(pre["y_m"].mean())
+                post_y = float(post["y_m"].mean())
+                if team == "A" and post_y > pre_y + 1:
+                    to_net += 1
+                elif team == "B" and post_y < pre_y - 1:
+                    to_net += 1
+        total_srv = len(served)
+        result["serve_plus_one"] = {
+            "avg_speed_kmh": round(float(np.mean(post_speeds)) * 3.6, 1) if post_speeds else 0,
+            "net_approach_pct": round(to_net / max(total_srv, 1) * 100, 1),
+        }
+    else:
+        result["serve_plus_one"] = {"avg_speed_kmh": 0, "net_approach_pct": 0}
+
+    return result
+
+
+def compute_team_coordination(
+    pf: pd.DataFrame,
+    team: str,
+) -> dict:
+    """Compute team coordination metrics from players_frames."""
+    p1, p2 = TEAM_PLAYERS[team]
+    f1 = pf[pf["player"] == p1][["frame", "x_m", "y_m"]].rename(columns={"x_m": "x1", "y_m": "y1"})
+    f2 = pf[pf["player"] == p2][["frame", "x_m", "y_m"]].rename(columns={"x_m": "x2", "y_m": "y2"})
+    merged = f1.merge(f2, on="frame")
+    if merged.empty:
+        return {"avg_dist_m": 0, "x_spread_m": 0, "y_spread_m": 0, "both_net_pct": 0, "both_back_pct": 0}
+    merged["dist"] = np.sqrt((merged["x1"] - merged["x2"]) ** 2 + (merged["y1"] - merged["y2"]) ** 2)
+    merged["x_spread"] = (merged["x1"] - merged["x2"]).abs()
+    merged["y_spread"] = (merged["y1"] - merged["y2"]).abs()
+    n = len(merged)
+    both_net = len(merged[merged["y1"].between(7.5, 12.5) & merged["y2"].between(7.5, 12.5)])
+    both_back = len(merged[
+        ((merged["y1"] < 5) | (merged["y1"] > 15)) & ((merged["y2"] < 5) | (merged["y2"] > 15))
+    ])
+    return {
+        "avg_dist_m": round(float(merged["dist"].mean()), 2),
+        "x_spread_m": round(float(merged["x_spread"].mean()), 2),
+        "y_spread_m": round(float(merged["y_spread"].mean()), 2),
+        "both_net_pct": round(both_net / n * 100, 1),
+        "both_back_pct": round(both_back / n * 100, 1),
+    }
+
+
+# ===================================================================
 # SUMMARY metrics
 # ===================================================================
 
@@ -1403,6 +1602,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
         sh = compute_shots(hits, p)
         contrib = compute_contribution(rallies, hits, p)
         serve_ret = compute_serve_returns(rallies, hits, p, pf)
+        cross = compute_cross_csv(pf, hits, rallies, ball, p)
         summ = compute_summary(pos, intens, sh, p)
 
         position_data[p] = {
@@ -1418,9 +1618,15 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "coverage": pos.get("coverage", {}),
         }
         intensity_data[p] = intens
+        intensity_data[p]["reaction_time"] = cross["reaction_time"]
+        intensity_data[p]["fatigue"] = cross["fatigue"]
         shots_data[p] = sh
+        shots_data[p]["hit_zone"] = cross["hit_zone"]
+        shots_data[p]["ball_height"] = cross["ball_height"]
         contribution_data[p] = contrib
+        contribution_data[p]["net_approach"] = cross["net_approach"]
         serve_returns_data[p] = serve_ret
+        serve_returns_data[p]["serve_plus_one"] = cross["serve_plus_one"]
         summary_data[p] = summ
 
         # Player card for frontend
@@ -1445,6 +1651,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
     team_data = {}
     for t in ["A", "B"]:
         team_data[t] = compute_team(pf, hits, rallies, t)
+        team_data[t]["coordination"] = compute_team_coordination(pf, t)
 
     return {
         "analytics": {

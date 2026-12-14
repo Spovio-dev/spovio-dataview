@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Zap, Flame, Battery, Clock, BarChart2 } from 'lucide-react';
+import { Zap, Flame, Battery, Clock, BarChart2, Timer, TrendingDown } from 'lucide-react';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { CircularGauge } from '../CircularGauge';
@@ -235,6 +235,69 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
           <p>Pic décélération : <span className="font-bold text-primary">{peakDecelText}</span></p>
         </div>
       </motion.div>
+
+      {/* Reaction Time & Fatigue (cross-CSV) */}
+      {realData?.reaction_time && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.5 }}
+          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        >
+          <div className="flex items-center gap-2 mb-4">
+            <Timer className="w-5 h-5 text-amber-500" />
+            <h3 className="font-extrabold tracking-wide text-foreground">
+              TEMPS DE RÉACTION
+            </h3>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="bg-amber-500/10 rounded-xl p-4 text-center">
+              <p className="text-2xl font-extrabold text-amber-500">{realData.reaction_time.avg_s}s</p>
+              <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Moyenne</p>
+            </div>
+            <div className="bg-emerald-500/10 rounded-xl p-4 text-center">
+              <p className="text-2xl font-extrabold text-emerald-500">{realData.reaction_time.min_s}s</p>
+              <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Meilleur</p>
+            </div>
+            <div className="bg-rose-500/10 rounded-xl p-4 text-center">
+              <p className="text-2xl font-extrabold text-rose-500">{realData.reaction_time.max_s}s</p>
+              <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Plus lent</p>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground mt-2 text-center">
+            Basé sur {realData.reaction_time.samples} frappes adverses analysées
+          </p>
+        </motion.div>
+      )}
+
+      {realData?.fatigue && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.55 }}
+          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        >
+          <div className="flex items-center gap-2 mb-4">
+            <TrendingDown className="w-5 h-5 text-rose-500" />
+            <h3 className="font-extrabold tracking-wide text-foreground">
+              FATIGUE (Vitesse moy. par moitié)
+            </h3>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="text-center">
+              <p className="text-xs text-muted-foreground font-medium mb-1">1ère moitié</p>
+              <p className="text-3xl font-black text-foreground">{realData.fatigue.first_half_kmh} <span className="text-sm font-normal">km/h</span></p>
+            </div>
+            <div className="text-center">
+              <p className="text-xs text-muted-foreground font-medium mb-1">2ème moitié</p>
+              <p className="text-3xl font-black text-foreground">{realData.fatigue.second_half_kmh} <span className="text-sm font-normal">km/h</span></p>
+            </div>
+          </div>
+          <div className={`mt-3 p-2 rounded-xl text-center text-sm font-bold ${realData.fatigue.change_pct < -10 ? 'bg-rose-500/10 text-rose-500' : realData.fatigue.change_pct < 0 ? 'bg-amber-500/10 text-amber-500' : 'bg-emerald-500/10 text-emerald-500'}`}>
+            {realData.fatigue.change_pct > 0 ? '+' : ''}{realData.fatigue.change_pct}% de variation
+          </div>
+        </motion.div>
+      )}
     </div>
   );
 }
