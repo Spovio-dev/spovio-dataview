@@ -707,11 +707,9 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
               </span>
               <span className="text-xs text-muted-foreground">/ 100%</span>
             </div>
-            {Number(perfVal) > 50 && (
-              <div className="text-[10px] text-emerald-500">
-                ↑ {(Number(perfVal) - 50).toFixed(1)} pts supérieur à la moyenne
-              </div>
-            )}
+            <div className="text-[10px] text-muted-foreground">
+              Composite : frappes · couverture · vitesse · précision
+            </div>
           </div>
         </aside>
       </div>

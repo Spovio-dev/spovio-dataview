@@ -185,11 +185,7 @@ def compute_position(
     # --- valid vs faults ---
     valid_pct = _valid_pct(hits, player)
 
-    # --- performance score ---
-    perf = _performance_score(
-        distance_km, speed_max_kmh, surface_pct, valid_pct,
-        shot_status, player, hits
-    )
+    total_shots = len(hits[(hits["event"] == "player_hit") & (hits["player"] == player)])
 
     # --- court coverage (vertical / horizontal) ---
     # Higher coverage = player uses more of the court area effectively
@@ -240,9 +236,10 @@ def compute_position(
         "surface_pct": surface_pct,
         "dist_to_net_m": dist_net,
         "timeline": timeline,
+        "total_shots": total_shots,
         "shot_status": shot_status,
         "valid_pct": valid_pct,
-        "performance_score": perf,
+        "performance_score": 0,
         "highlight": highlight,
         "coverage": coverage,
         "zones": zones,
@@ -366,21 +363,16 @@ def _valid_pct(hits: pd.DataFrame, player: str) -> int:
 
 
 def _performance_score(
-    dist_km: float,
-    max_speed: float,
+    total_shots: int,
     surface: float,
+    max_speed: float,
     valid_pct: int,
-    shot_status: dict,
-    player: str,
-    hits: pd.DataFrame,
+    match_max: dict,
 ) -> int:
-    """Composite performance score 0-100."""
-    total_shots = len(hits[(hits["event"] == "player_hit") & (hits["player"] == player)])
-
-    # Normalize components (rough baselines for padel)
-    shots_norm = min(total_shots / 120.0, 1.0)
-    coverage_norm = min(surface / 85.0, 1.0)
-    speed_norm = min(max_speed / 25.0, 1.0)
+    """Composite performance score 0-100, normalized against match maximums."""
+    shots_norm = total_shots / match_max["shots"] if match_max["shots"] else 0
+    coverage_norm = surface / match_max["coverage"] if match_max["coverage"] else 0
+    speed_norm = max_speed / match_max["speed"] if match_max["speed"] else 0
     valid_norm = valid_pct / 100.0
 
     score = (
@@ -1678,6 +1670,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "timeline": pos["timeline"],
             "surface_pct": pos["surface_pct"],
             "dist_to_net_m": pos["dist_to_net_m"],
+            "total_shots": pos["total_shots"],
             "shot_status": pos["shot_status"],
             "valid_pct": pos["valid_pct"],
             "performance_score": pos["performance_score"],
@@ -1719,6 +1712,22 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "position_data": {"net_presence_pct": net_pct, "role": role},
             "overall_score": pos["performance_score"],
         })
+
+    # Second pass: compute performance scores normalized against match maximums
+    match_max = {
+        "shots": max((position_data[p]["total_shots"] for p in players), default=1),
+        "coverage": max((position_data[p]["surface_pct"] for p in players), default=1),
+        "speed": max((position_data[p]["speed_max_kmh"] for p in players), default=1),
+    }
+    for i, p in enumerate(players):
+        pos = position_data[p]
+        perf = _performance_score(
+            pos["total_shots"], pos["surface_pct"],
+            pos["speed_max_kmh"], pos["valid_pct"], match_max,
+        )
+        position_data[p]["performance_score"] = perf
+        summary_data[p]["overall_score"] = perf
+        player_cards[i]["overall_score"] = perf
 
     # Team computations
     team_data = {}
