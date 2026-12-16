@@ -390,6 +390,45 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
   const totalShots = player?.shots || 0;
   const realShots = analyticsData?.shots?.[playerId];
 
+  const realBlobs = useMemo((): Blob[] | null => {
+    const cells = realPos?.heatmap_cells;
+    if (!cells?.length) return null;
+    const maxPct = Math.max(...cells.map((c: any) => c.pct));
+    if (!maxPct) return null;
+    return cells.map((c: any) => {
+      const norm = c.pct / maxPct;
+      const onPlayerSide = c.y < 10;
+      return {
+        x: onPlayerSide ? M + ((10 - c.x) / 10) * CW : M + (c.x / 10) * CW,
+        y: onPlayerSide ? M + ((20 - c.y) / 20) * CH : M + (c.y / 20) * CH,
+        r: 14 + norm * 32,
+        i: Math.min(1, 0.3 + norm * 0.7),
+      };
+    });
+  }, [realPos]);
+
+  const realLandings = useMemo((): BallLanding[] | null => {
+    const tm = realShots?.target_map;
+    if (!tm?.length) return null;
+    const typeColor: Record<string, string> = {
+      floor_bounce: "#38BDF8",
+      wall_Y0: "#F59E0B", wall_Y20: "#F59E0B",
+      wall_X0: "#F59E0B", wall_X10: "#F59E0B",
+      net_hit: "#EF4444",
+      player_hit: "#10B981",
+    };
+    return tm.map((t: any, i: number) => {
+      const onOpponentSide = t.y < 10;
+      return {
+        id: i,
+        x: onOpponentSide ? M + ((10 - t.x) / 10) * CW : M + (t.x / 10) * CW,
+        y: onOpponentSide ? M + (t.y / 20) * CH : M + ((20 - t.y) / 20) * CH,
+        color: typeColor[t.type] || "#10B981",
+        size: 2.2,
+      };
+    });
+  }, [realShots]);
+
   const displayData = useMemo(() => {
     const total = realShots?.total ?? totalShots;
     if (realPos?.shot_status) {
@@ -466,8 +505,8 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
           <div className="flex flex-col items-center justify-center flex-1 py-1 gap-3 w-full">
             <CourtSVG
               orientation={orientation}
-              blobs={heatmapData.blobs}
-              ballLandings={heatmapData.ballLandings}
+              blobs={realBlobs || heatmapData.blobs}
+              ballLandings={realLandings || heatmapData.ballLandings}
             />
 
             {/* Ball Impacts Legend */}
@@ -622,6 +661,36 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
 
           </div>
 
+          {realPos?.zones && (
+            <>
+              <div className="h-px w-full bg-border/50" />
+              <div className="flex flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <Layers size={13} className="text-primary" />
+                  <span className="text-[11px] uppercase tracking-widest text-muted-foreground font-mono font-semibold">
+                    Répartition par Zone
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { label: "Attaque", pct: realPos.zones.attack_pct, color: "#EF4444" },
+                    { label: "Défense", pct: realPos.zones.defense_pct, color: "#38BDF8" },
+                    { label: "Transition", pct: realPos.zones.transition_pct, color: "#F59E0B" },
+                  ].map((z) => (
+                    <div key={z.label} className="rounded-lg p-2 bg-muted/30 border border-border/40 text-center">
+                      <div className="text-sm font-bold font-mono" style={{ color: z.color }}>
+                        {z.pct}%
+                      </div>
+                      <div className="text-[9px] uppercase tracking-wider text-muted-foreground">
+                        {z.label}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
           <div className="h-px w-full bg-border/50" />
 
           {/* Performance Index Callout */}
@@ -638,9 +707,11 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
               </span>
               <span className="text-xs text-muted-foreground">/ 100%</span>
             </div>
-            <div className="text-[10px] text-muted-foreground">
-              ↑ 4.2 pts supérieur à la moyenne
-            </div>
+            {Number(perfVal) > 50 && (
+              <div className="text-[10px] text-emerald-500">
+                ↑ {(Number(perfVal) - 50).toFixed(1)} pts supérieur à la moyenne
+              </div>
+            )}
           </div>
         </aside>
       </div>

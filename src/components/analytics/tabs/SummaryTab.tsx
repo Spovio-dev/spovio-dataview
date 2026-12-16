@@ -201,7 +201,7 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
           <div className="flex items-center gap-2">
             <TrendingUp className="w-5 h-5 text-emerald-500" />
             <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
-              Tendance : +18% sur le dernier mois
+              Tendance : données historiques non disponibles
             </p>
           </div>
         </div>

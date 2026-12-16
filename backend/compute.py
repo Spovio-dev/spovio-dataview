@@ -204,6 +204,25 @@ def compute_position(
         horizontal_coverage = 0.0
     coverage = {"vertical_pct": vertical_coverage, "horizontal_pct": horizontal_coverage}
 
+    # --- zone distribution (% of in-play time in each zone) ---
+    zones = {"attack_pct": 0, "defense_pct": 0, "transition_pct": 0}
+    if len(in_play_rows):
+        ys = in_play_rows["y_m"].values
+        n_frames = len(ys)
+        if team == "A":
+            attack = np.sum(ys < 7.0)
+            transition = np.sum((ys >= 7.0) & (ys < 13.0))
+            defense = np.sum(ys >= 13.0)
+        else:
+            attack = np.sum(ys > 13.0)
+            transition = np.sum((ys > 7.0) & (ys <= 13.0))
+            defense = np.sum(ys <= 7.0)
+        zones = {
+            "attack_pct": round(float(attack) / n_frames * 100, 1),
+            "defense_pct": round(float(defense) / n_frames * 100, 1),
+            "transition_pct": round(float(transition) / n_frames * 100, 1),
+        }
+
     # --- highlight ---
     is_net = dist_net < 5.0
     is_mid = 5.0 <= dist_net < 7.0
@@ -226,6 +245,7 @@ def compute_position(
         "performance_score": perf,
         "highlight": highlight,
         "coverage": coverage,
+        "zones": zones,
     }
 
 
@@ -277,7 +297,14 @@ def _shot_status(hits: pd.DataFrame, player: str) -> dict:
             if ev == "net_crossing":
                 continue  # skip — the ball is in transit
             elif ev == "floor_bounce":
-                counts["rebond_sol"] += 1
+                y_val = _safe_float(nxt.get("Y"))
+                x_val = _safe_float(nxt.get("X"))
+                if abs(y_val - 10.0) < 0.5:
+                    counts["balle_au_filet"] += 1
+                elif x_val < 0.3 or x_val > 9.7 or y_val < 0.3 or y_val > 19.7:
+                    counts["directe_vitre"] += 1
+                else:
+                    counts["rebond_sol"] += 1
                 classified = True
                 break
             elif ev == "net_hit":
@@ -301,7 +328,11 @@ def _shot_status(hits: pd.DataFrame, player: str) -> dict:
 
 
 def _valid_pct(hits: pd.DataFrame, player: str) -> int:
-    """Percentage of valid shots (not faults)."""
+    """Percentage of valid shots (not faults).
+
+    A fault is: net_hit, floor_bounce at the net, or floor_bounce out of bounds.
+    Uses same walk-forward logic as _shot_status (skipping net_crossings).
+    """
     player_hits = hits[
         (hits["event"] == "player_hit") & (hits["player"] == player)
     ]
@@ -311,16 +342,24 @@ def _valid_pct(hits: pd.DataFrame, player: str) -> int:
     faults = 0
     for idx in player_hits.index:
         pos = hits.index.get_loc(idx)
-        if pos + 1 >= len(hits):
-            continue
-        next_row = hits.iloc[pos + 1]
-        # fault = net_hit without subsequent crossing, or ball out of court
-        if next_row["event"] == "net_hit":
-            faults += 1
-        elif next_row["event"] == "floor_bounce":
-            x, y = _safe_float(next_row.get("X")), _safe_float(next_row.get("Y"))
-            if x < 0 or x > COURT_WIDTH or y < 0 or y > COURT_LENGTH:
+        for fwd in range(1, min(len(hits) - pos, 15)):
+            nxt = hits.iloc[pos + fwd]
+            ev = nxt["event"]
+            if ev == "net_crossing":
+                continue
+            elif ev == "net_hit":
                 faults += 1
+                break
+            elif ev == "floor_bounce":
+                y = _safe_float(nxt.get("Y"))
+                x = _safe_float(nxt.get("X"))
+                if abs(y - 10.0) < 0.5:
+                    faults += 1
+                elif x < 0 or x > COURT_WIDTH or y < 0 or y > COURT_LENGTH:
+                    faults += 1
+                break
+            else:
+                break
 
     total = len(player_hits)
     return round((total - faults) / total * 100) if total else 0
@@ -737,18 +776,32 @@ def _target_map(hits: pd.DataFrame, player: str) -> list[dict]:
     targets = []
     for idx in player_hits.index:
         pos = hits.index.get_loc(idx)
-        # Walk forward to find the landing event
         for fwd in range(1, min(len(hits) - pos, 10)):
             nxt = hits.iloc[pos + fwd]
-            if nxt["event"] in ("floor_bounce", "wall_Y0", "wall_Y20", "wall_X0", "wall_X10"):
-                targets.append({
-                    "x": round(_safe_float(nxt.get("X")), 2),
-                    "y": round(_safe_float(nxt.get("Y")), 2),
-                    "type": nxt["event"],
-                })
+            if nxt["event"] in ("floor_bounce", "wall_Y0", "wall_Y20", "wall_X0", "wall_X10", "net_hit"):
+                x = max(0.3, min(9.7, round(_safe_float(nxt.get("X")), 2)))
+                y = max(0.3, min(19.7, round(_safe_float(nxt.get("Y")), 2)))
+                evt = nxt["event"]
+                if evt == "floor_bounce":
+                    raw_x = _safe_float(nxt.get("X"))
+                    raw_y = _safe_float(nxt.get("Y"))
+                    if abs(raw_y - 10.0) < 0.5:
+                        evt = "net_hit"
+                    elif raw_x < 0.3:
+                        evt = "wall_X0"
+                    elif raw_x > 9.7:
+                        evt = "wall_X10"
+                    elif raw_y < 0.3:
+                        evt = "wall_Y0"
+                    elif raw_y > 19.7:
+                        evt = "wall_Y20"
+                targets.append({"x": x, "y": y, "type": evt})
                 break
             elif nxt["event"] == "player_hit":
-                break  # opponent returned, no landing
+                x = max(0.3, min(9.7, round(_safe_float(nxt.get("X")), 2)))
+                y = max(0.3, min(19.7, round(_safe_float(nxt.get("Y")), 2)))
+                targets.append({"x": x, "y": y, "type": "player_hit"})
+                break
     return targets
 
 
@@ -1550,6 +1603,21 @@ def _coach_tips(pos: dict, intens: dict, shots: dict) -> tuple[list[str], list[s
     return strengths[:4], improvements[:4]
 
 
+def _heatmap_cells(heatmap: pd.DataFrame | None, player: str) -> list[dict]:
+    if heatmap is None:
+        return []
+    ph = heatmap[heatmap["player"] == player].copy()
+    if ph.empty:
+        return []
+    ph["cx"] = (ph["x_from_m"] + ph["x_to_m"]) / 2
+    ph["cy"] = (ph["y_from_m"] + ph["y_to_m"]) / 2
+    top = ph.nlargest(200, "share_pct")
+    return [
+        {"x": round(float(r.cx), 2), "y": round(float(r.cy), 2), "pct": round(float(r.share_pct), 3)}
+        for _, r in top.iterrows()
+    ]
+
+
 # ===================================================================
 # MASTER: compute everything for one match
 # ===================================================================
@@ -1618,6 +1686,8 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "distance_km": pos["distance_km"],
             "speed_max_kmh": pos["speed_max_kmh"],
             "coverage": pos.get("coverage", {}),
+            "zones": pos.get("zones", {}),
+            "heatmap_cells": _heatmap_cells(heatmap, p),
         }
         intensity_data[p] = intens
         intensity_data[p]["reaction_time"] = cross["reaction_time"]

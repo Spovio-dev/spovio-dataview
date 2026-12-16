@@ -149,6 +149,36 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
         </motion.div>
       )}
 
+      {/* Zones Distribution */}
+      {realPos?.zones && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.37 }}
+          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        >
+          <h3 className="font-extrabold mb-4 tracking-wide text-foreground flex items-center gap-2">
+            <Target className="w-5 h-5 text-primary" />
+            RÉPARTITION PAR ZONE
+          </h3>
+          <div className="grid grid-cols-3 gap-3">
+            {[
+              { label: "Attaque", pct: realPos.zones.attack_pct, bg: "bg-red-500" },
+              { label: "Défense", pct: realPos.zones.defense_pct, bg: "bg-blue-500" },
+              { label: "Transition", pct: realPos.zones.transition_pct, bg: "bg-amber-500" },
+            ].map((z) => (
+              <div key={z.label} className="text-center">
+                <div className="text-2xl font-black text-foreground">{z.pct}%</div>
+                <div className="text-xs text-muted-foreground font-medium mt-1">{z.label}</div>
+                <div className="mt-2 w-full bg-muted rounded-full h-2">
+                  <div className={`${z.bg} h-2 rounded-full transition-all`} style={{ width: `${Math.min(100, z.pct)}%` }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </motion.div>
+      )}
+
       {/* Position Evolution Chart */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
