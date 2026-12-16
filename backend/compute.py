@@ -210,13 +210,13 @@ def compute_position(
         ys = in_play_rows["y_m"].values
         n_frames = len(ys)
         if team == "A":
-            attack = np.sum(ys < 7.0)
+            defense = np.sum(ys < 7.0)
             transition = np.sum((ys >= 7.0) & (ys < 13.0))
-            defense = np.sum(ys >= 13.0)
+            attack = np.sum(ys >= 13.0)
         else:
-            attack = np.sum(ys > 13.0)
+            defense = np.sum(ys > 13.0)
             transition = np.sum((ys > 7.0) & (ys <= 13.0))
-            defense = np.sum(ys <= 7.0)
+            attack = np.sum(ys <= 7.0)
         zones = {
             "attack_pct": round(float(attack) / n_frames * 100, 1),
             "defense_pct": round(float(defense) / n_frames * 100, 1),
@@ -1703,7 +1703,8 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
 
         # Player card for frontend
         net_pct = round(100 - pos["dist_to_net_m"] / 10 * 100)
-        role = "FILET" if pos["dist_to_net_m"] < 5 else "FOND DE COURT"
+        d = pos["dist_to_net_m"]
+        role = "FILET" if d < 3.5 else ("MI-COURT" if d < 6.5 else "FOND DE COURT")
         player_cards.append({
             "player_slot": PLAYER_SLOT[p],
             "player_name": f"Player {PLAYER_SLOT[p]}",
