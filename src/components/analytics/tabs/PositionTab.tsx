@@ -77,7 +77,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           label="Distance"
           value={`${player.distance} km`}
           subValue="Totale"
-          badge={{ text: realPos ? `${player.distance} km` : '+12% vs avg', trend: 'up' }}
+          badge={{ text: avgSpeed ? `Moy. ${avgSpeed} km/h` : '+12% vs avg', trend: 'up' }}
           color="cyan"
         />
         <MetricCard
@@ -93,7 +93,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           label="Surface"
           value={surfaceCoverage}
           subValue="Couverte"
-          badge={{ text: realPos && realPos.surface_pct > 60 ? 'Top 20%' : realPos ? 'Bon' : 'Top 20%', trend: 'trophy' }}
+          badge={{ text: realPos ? (realPos.surface_pct >= 50 ? 'Élevée' : realPos.surface_pct >= 30 ? 'Moyenne' : 'Faible') : 'Top 20%', trend: realPos ? (realPos.surface_pct >= 50 ? 'trophy' : 'check') : 'trophy' }}
           color="emerald"
         />
         <MetricCard
@@ -101,7 +101,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           label="Distance"
           value={netDistance}
           subValue="au Filet"
-          badge={{ text: realPos && realPos.dist_to_net_m <= 7.5 ? 'Optimal' : realPos ? 'Fond' : 'Optimal', trend: 'check' }}
+          badge={{ text: realPos ? (realPos.dist_to_net_m < 4 ? 'Filet' : realPos.dist_to_net_m < 7 ? 'Mi-court' : 'Fond') : 'Optimal', trend: 'check' }}
           color="emerald"
         />
       </div>

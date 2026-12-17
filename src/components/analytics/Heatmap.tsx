@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Crosshair, BarChart3, Activity, Layers, RotateCw } from 'lucide-react';
+import { Crosshair, BarChart3, Activity, RotateCw } from 'lucide-react';
 import type { AnalyticsPlayer } from './PlayerSelector';
 
 interface HeatmapProps {
@@ -627,69 +627,6 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
               </div>
             </div>
           </div>
-
-          <div className="h-px w-full bg-border/50" />
-
-          {/* Color Density Legend */}
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center gap-2">
-              <Layers size={13} className="text-primary" />
-              <span className="text-[11px] uppercase tracking-widest text-muted-foreground font-mono font-semibold">
-                Échelle d'Intensité
-              </span>
-            </div>
-            <div
-              className="h-2.5 w-full rounded-full"
-              style={{
-                background: "linear-gradient(to right, rgba(56,189,248,0.3) 0%, #38BDF8 20%, #10B981 45%, #84CC16 70%, #F97316 85%, #EF4444 100%)",
-              }}
-            />
-            <div className="flex justify-between text-[10px] font-mono">
-              <div className="flex flex-col items-start">
-                <span className="text-[#38BDF8] font-bold">Faible</span>
-                <span className="text-muted-foreground/70">&lt;20%</span>
-              </div>
-              <div className="flex flex-col items-center">
-                <span className="text-emerald-500 font-bold">Moyen</span>
-                <span className="text-muted-foreground/70">20–60%</span>
-              </div>
-              <div className="flex flex-col items-end">
-                <span className="text-red-500 font-bold">Max</span>
-                <span className="text-muted-foreground/70">&gt;60%</span>
-              </div>
-            </div>
-
-          </div>
-
-          {realPos?.zones && (
-            <>
-              <div className="h-px w-full bg-border/50" />
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center gap-2">
-                  <Layers size={13} className="text-primary" />
-                  <span className="text-[11px] uppercase tracking-widest text-muted-foreground font-mono font-semibold">
-                    Répartition par Zone
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { label: "Attaque", pct: realPos.zones.attack_pct, color: "#EF4444" },
-                    { label: "Défense", pct: realPos.zones.defense_pct, color: "#38BDF8" },
-                    { label: "Transition", pct: realPos.zones.transition_pct, color: "#F59E0B" },
-                  ].map((z) => (
-                    <div key={z.label} className="rounded-lg p-2 bg-muted/30 border border-border/40 text-center">
-                      <div className="text-sm font-bold font-mono" style={{ color: z.color }}>
-                        {z.pct}%
-                      </div>
-                      <div className="text-[9px] uppercase tracking-wider text-muted-foreground">
-                        {z.label}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
 
           <div className="h-px w-full bg-border/50" />
 
