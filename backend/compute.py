@@ -55,6 +55,21 @@ def _safe_float(v: Any, default: float = 0.0) -> float:
         return default
 
 
+def _reclassify_floor_bounce(evt: str, x: float, y: float) -> str:
+    """If a floor_bounce is very close to a wall, it's likely a wall hit."""
+    if evt != "floor_bounce":
+        return evt
+    if x < 0.3:
+        return "wall_X0"
+    if x > 9.7:
+        return "wall_X10"
+    if y < 0.3:
+        return "wall_Y0"
+    if y > 19.7:
+        return "wall_Y20"
+    return evt
+
+
 def _fmt_time(seconds: float) -> str:
     """Format seconds as MM:SS."""
     m = int(seconds) // 60
@@ -294,7 +309,12 @@ def _shot_status(hits: pd.DataFrame, player: str) -> dict:
             if ev == "net_crossing":
                 continue  # skip — the ball is in transit
             elif ev == "floor_bounce":
-                counts["rebond_sol"] += 1
+                real_ev = _reclassify_floor_bounce(
+                    ev, _safe_float(nxt.get("X")), _safe_float(nxt.get("Y")))
+                if real_ev.startswith("wall_"):
+                    counts["directe_vitre"] += 1
+                else:
+                    counts["rebond_sol"] += 1
                 classified = True
                 break
             elif ev == "net_hit":
@@ -750,7 +770,7 @@ def _trajectories(hits: pd.DataFrame, player: str) -> list[dict]:
             if candidate["event"] in end_events:
                 ex = _safe_float(candidate.get("X"))
                 ey = _safe_float(candidate.get("Y"))
-                evt_type = candidate["event"]
+                evt_type = _reclassify_floor_bounce(candidate["event"], ex, ey)
                 break
         if ex is None:
             nxt = hits.iloc[pos + 1] if pos + 1 < len(hits) else None
@@ -758,7 +778,7 @@ def _trajectories(hits: pd.DataFrame, player: str) -> list[dict]:
                 continue
             ex = _safe_float(nxt.get("X"))
             ey = _safe_float(nxt.get("Y"))
-            evt_type = nxt["event"]
+            evt_type = _reclassify_floor_bounce(nxt["event"], ex, ey)
 
         # Check if net_crossing occurs before next player_hit
         is_fault = True
@@ -816,20 +836,8 @@ def _target_map(hits: pd.DataFrame, player: str) -> list[dict]:
             if nxt["event"] in ("floor_bounce", "wall_Y0", "wall_Y20", "wall_X0", "wall_X10", "net_hit"):
                 x = max(0.3, min(9.7, round(_safe_float(nxt.get("X")), 2)))
                 y = max(0.3, min(19.7, round(_safe_float(nxt.get("Y")), 2)))
-                evt = nxt["event"]
-                if evt == "floor_bounce":
-                    raw_x = _safe_float(nxt.get("X"))
-                    raw_y = _safe_float(nxt.get("Y"))
-                    if abs(raw_y - 10.0) < 0.5:
-                        evt = "net_hit"
-                    elif raw_x < 0.3:
-                        evt = "wall_X0"
-                    elif raw_x > 9.7:
-                        evt = "wall_X10"
-                    elif raw_y < 0.3:
-                        evt = "wall_Y0"
-                    elif raw_y > 19.7:
-                        evt = "wall_Y20"
+                evt = _reclassify_floor_bounce(
+                    nxt["event"], _safe_float(nxt.get("X")), _safe_float(nxt.get("Y")))
                 # Cross-check: endpoint on opposite side means ball crossed net
                 # (exclude net_hit — ball hit the net, always a fault)
                 net_y = 10.0
