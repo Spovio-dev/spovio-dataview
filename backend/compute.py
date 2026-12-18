@@ -56,9 +56,11 @@ def _safe_float(v: Any, default: float = 0.0) -> float:
 
 
 def _reclassify_floor_bounce(evt: str, x: float, y: float) -> str:
-    """If a floor_bounce is very close to a wall, it's likely a wall hit."""
+    """If a floor_bounce is very close to a wall or net, reclassify it."""
     if evt != "floor_bounce":
         return evt
+    if abs(y - 10.0) < 0.5:
+        return "net_hit"
     if x < 0.3:
         return "wall_X0"
     if x > 9.7:
@@ -313,6 +315,8 @@ def _shot_status(hits: pd.DataFrame, player: str) -> dict:
                     ev, _safe_float(nxt.get("X")), _safe_float(nxt.get("Y")))
                 if real_ev.startswith("wall_"):
                     counts["directe_vitre"] += 1
+                elif real_ev == "net_hit":
+                    counts["balle_au_filet"] += 1
                 else:
                     counts["rebond_sol"] += 1
                 classified = True
