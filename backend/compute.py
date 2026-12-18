@@ -294,14 +294,7 @@ def _shot_status(hits: pd.DataFrame, player: str) -> dict:
             if ev == "net_crossing":
                 continue  # skip — the ball is in transit
             elif ev == "floor_bounce":
-                y_val = _safe_float(nxt.get("Y"))
-                x_val = _safe_float(nxt.get("X"))
-                if abs(y_val - 10.0) < 0.5:
-                    counts["balle_au_filet"] += 1
-                elif x_val < 0.3 or x_val > 9.7 or y_val < 0.3 or y_val > 19.7:
-                    counts["directe_vitre"] += 1
-                else:
-                    counts["rebond_sol"] += 1
+                counts["rebond_sol"] += 1
                 classified = True
                 break
             elif ev == "net_hit":
