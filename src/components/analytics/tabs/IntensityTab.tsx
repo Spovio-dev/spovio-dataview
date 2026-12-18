@@ -96,7 +96,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
   return (
     <div className="space-y-6">
       {/* Intensity Gauge */}
-      <CircularGauge value={intensityScore} label="INTENSITÉ DE JEU" />
+      <CircularGauge value={intensityScore} label="INTENSITÉ DE JEU" distribution={realData?.distribution} />
 
       {/* Sprints Card */}
       <motion.div

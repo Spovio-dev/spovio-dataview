@@ -3,9 +3,10 @@ import { motion } from 'framer-motion';
 interface CircularGaugeProps {
   value: number;
   label: string;
+  distribution?: { faible: number; moyen: number; eleve: number };
 }
 
-export function CircularGauge({ value, label }: CircularGaugeProps) {
+export function CircularGauge({ value, label, distribution }: CircularGaugeProps) {
   const getColor = (val: number) => {
     if (val >= 71) return '#0066FF';
     if (val >= 41) return '#00D98B';
@@ -74,21 +75,21 @@ export function CircularGauge({ value, label }: CircularGaugeProps) {
             <div className="w-3 h-3 rounded-full bg-[#00F2FE]" />
             <span className="font-medium">Faible</span>
           </div>
-          <span className="text-muted-foreground">45%</span>
+          <span className="text-muted-foreground">{distribution?.faible ?? 45}%</span>
         </div>
         <div>
           <div className="flex items-center justify-center gap-2 mb-1">
             <div className="w-3 h-3 rounded-full bg-[#00D98B]" />
             <span className="font-medium">Moyen</span>
           </div>
-          <span className="text-muted-foreground">35%</span>
+          <span className="text-muted-foreground">{distribution?.moyen ?? 35}%</span>
         </div>
         <div>
           <div className="flex items-center justify-center gap-2 mb-1">
             <div className="w-3 h-3 rounded-full bg-[#0066FF]" />
             <span className="font-medium">Élevé</span>
           </div>
-          <span className="text-muted-foreground">20%</span>
+          <span className="text-muted-foreground">{distribution?.eleve ?? 20}%</span>
         </div>
       </div>
     </motion.div>

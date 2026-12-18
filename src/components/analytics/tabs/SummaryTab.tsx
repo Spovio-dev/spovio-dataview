@@ -10,7 +10,7 @@ interface SummaryTabProps {
 }
 
 export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
-  const { evoData, smashMaxSpeed, distStr, srvRegPct, speedQualifier, distQualifier, srvQualifier, coachStrengths, coachImprovements } = useMemo(() => {
+  const { evoData, smashMaxSpeed, distStr, srvRegPct, speedQualifier, distQualifier, srvQualifier, coachStrengths, coachImprovements, speedBarPct, distBarPct } = useMemo(() => {
     const playerId = player.playerId || `J${player.id}`;
     const realSummary = analyticsData?.summary?.[playerId];
     const pId = player.id || 1;
@@ -38,6 +38,9 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
 
       const advice = realSummary.coach_advice || {};
 
+      const speedNum = parseFloat(speedStat.value) || 0;
+      const distNum = parseFloat(distStat.value) || 0;
+
       return {
         evoData: data,
         smashMaxSpeed: speedStat.value,
@@ -48,20 +51,26 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
         srvQualifier: srvStat.qualifier || 'Bonne base',
         coachStrengths: advice.strengths || ['Bonne régularité en fond de court', 'Recherche intelligente du centre', 'Bon engagement au service'],
         coachImprovements: advice.improvements || ['Oser monter au filet', 'Laisser la balle taper la vitre arrière', 'Préparer la raquette plus tôt'],
+        speedBarPct: `${Math.min(100, Math.round(speedNum * 100 / 150))}%`,
+        distBarPct: `${Math.min(100, Math.round(distNum * 100))}%`,
       };
     }
 
     // --- Mock fallback ---
+    const fallbackSpeed = player.maxSpeed || 15.2;
+    const fallbackDist = player.distance || 2.38;
     return {
       evoData: data,
-      smashMaxSpeed: `${player.maxSpeed || 15.2} km/h`,
-      distStr: `${player.distance || 2.38} km`,
+      smashMaxSpeed: `${fallbackSpeed} km/h`,
+      distStr: `${fallbackDist} km`,
       srvRegPct: `${Math.round(65 + ((pId * 5) % 18))}%`,
       speedQualifier: 'Contrôlé',
       distQualifier: 'Actif',
       srvQualifier: 'Bonne base',
       coachStrengths: ['Bonne régularité en fond de court (68% de remises réussies)', 'Recherche intelligente du centre (T) pour sécuriser les échanges', 'Bon engagement au service'],
       coachImprovements: ['Oser monter au filet après avoir lobé les adversaires', 'Laisser la balle taper la vitre arrière pour se donner du temps', 'Préparer la raquette plus tôt sur les balles rapides'],
+      speedBarPct: `${Math.min(100, Math.round(fallbackSpeed * 100 / 150))}%`,
+      distBarPct: `${Math.min(100, Math.round(fallbackDist * 100))}%`,
     };
   }, [player, analyticsData]);
   return (
@@ -126,7 +135,7 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
                   <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
                     <motion.div
                       initial={{ width: 0 }}
-                      animate={{ width: '75%' }}
+                      animate={{ width: speedBarPct }}
                       transition={{ duration: 1, delay: 0.4 }}
                       className="h-full bg-gradient-to-r from-cyan-500 to-teal-400 rounded-full"
                     />
@@ -155,7 +164,7 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
                   <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
                     <motion.div
                       initial={{ width: 0 }}
-                      animate={{ width: '68%' }}
+                      animate={{ width: distBarPct }}
                       transition={{ duration: 1, delay: 0.5 }}
                       className="h-full bg-gradient-to-r from-emerald-500 to-emerald-400 rounded-full"
                     />

@@ -629,6 +629,8 @@ def compute_shots(
 
     # --- trajectories ---
     trajectories = _trajectories(hits, player)
+    fault_count = sum(1 for t in trajectories if t.get("is_fault"))
+    fault_pct = round(fault_count / total * 100, 1) if total else 0.0
 
     # --- target map ---
     target_map = _target_map(hits, player)
@@ -696,6 +698,8 @@ def compute_shots(
         "hit_aiming": hit_aiming,
         "avg_height_over_net": avg_height_over_net,
         "speed_by_type": speed_by_type if speed_by_type else None,
+        "fault_count": fault_count,
+        "fault_pct": fault_pct,
     }
 
 
@@ -732,22 +736,53 @@ def _trajectories(hits: pd.DataFrame, player: str) -> list[dict]:
     player_hits = hits[
         (hits["event"] == "player_hit") & (hits["player"] == player)
     ]
+    all_player_hit_indices = set(
+        hits[hits["event"] == "player_hit"].index.tolist()
+    )
     trajs = []
     for idx in player_hits.index:
         pos = hits.index.get_loc(idx)
         row = hits.iloc[pos]
         sx = _safe_float(row.get("X"))
         sy = _safe_float(row.get("Y"))
+        t_s = _safe_float(row.get("t_s"))
         speed = _safe_float(row.get("speed_out_ms")) * 3.6
 
-        # Find next event
-        if pos + 1 < len(hits):
-            nxt = hits.iloc[pos + 1]
+        # Find real endpoint: skip net_crossing to reach floor_bounce/wall/net_hit/player_hit
+        end_events = ("floor_bounce", "wall_Y0", "wall_Y20", "wall_X0", "wall_X10",
+                       "net_hit", "player_hit")
+        ex, ey, evt_type = None, None, None
+        for fwd in range(1, min(len(hits) - pos, 15)):
+            candidate = hits.iloc[pos + fwd]
+            if candidate["event"] in end_events:
+                ex = _safe_float(candidate.get("X"))
+                ey = _safe_float(candidate.get("Y"))
+                evt_type = candidate["event"]
+                break
+        if ex is None:
+            nxt = hits.iloc[pos + 1] if pos + 1 < len(hits) else None
+            if nxt is None:
+                continue
             ex = _safe_float(nxt.get("X"))
             ey = _safe_float(nxt.get("Y"))
             evt_type = nxt["event"]
-        else:
-            continue
+
+        # Check if net_crossing occurs before next player_hit
+        is_fault = True
+        for fwd in range(1, min(len(hits) - pos, 15)):
+            nxt_ev = hits.iloc[pos + fwd]
+            if nxt_ev["event"] == "net_crossing":
+                is_fault = False
+                break
+            if hits.index[pos + fwd] in all_player_hit_indices:
+                break
+
+        # Cross-check: if endpoint is on opposite side of the net, ball crossed it
+        # (exclude net_hit — ball hit the net, always a fault)
+        net_y = 10.0
+        if is_fault and evt_type != "net_hit" and sy is not None and ey is not None:
+            if (sy < net_y and ey > net_y) or (sy > net_y and ey < net_y):
+                is_fault = False
 
         trajs.append({
             "startX": round(sx, 2),
@@ -756,6 +791,8 @@ def _trajectories(hits: pd.DataFrame, player: str) -> list[dict]:
             "endY": round(ey, 2),
             "type": evt_type,
             "speed_kmh": round(speed, 1),
+            "is_fault": is_fault,
+            "t_s": round(t_s, 2),
         })
     return trajs
 
@@ -765,9 +802,22 @@ def _target_map(hits: pd.DataFrame, player: str) -> list[dict]:
     player_hits = hits[
         (hits["event"] == "player_hit") & (hits["player"] == player)
     ]
+    all_player_hit_indices = set(
+        hits[hits["event"] == "player_hit"].index.tolist()
+    )
     targets = []
     for idx in player_hits.index:
         pos = hits.index.get_loc(idx)
+        row = hits.iloc[pos]
+        sy = _safe_float(row.get("Y"))
+        is_fault = True
+        for chk in range(1, min(len(hits) - pos, 15)):
+            chk_ev = hits.iloc[pos + chk]
+            if chk_ev["event"] == "net_crossing":
+                is_fault = False
+                break
+            if hits.index[pos + chk] in all_player_hit_indices:
+                break
         for fwd in range(1, min(len(hits) - pos, 10)):
             nxt = hits.iloc[pos + fwd]
             if nxt["event"] in ("floor_bounce", "wall_Y0", "wall_Y20", "wall_X0", "wall_X10", "net_hit"):
@@ -787,12 +837,22 @@ def _target_map(hits: pd.DataFrame, player: str) -> list[dict]:
                         evt = "wall_Y0"
                     elif raw_y > 19.7:
                         evt = "wall_Y20"
-                targets.append({"x": x, "y": y, "type": evt})
+                # Cross-check: endpoint on opposite side means ball crossed net
+                # (exclude net_hit — ball hit the net, always a fault)
+                net_y = 10.0
+                if is_fault and evt != "net_hit" and sy is not None:
+                    if (sy < net_y and y > net_y) or (sy > net_y and y < net_y):
+                        is_fault = False
+                targets.append({"x": x, "y": y, "type": evt, "is_fault": is_fault})
                 break
             elif nxt["event"] == "player_hit":
                 x = max(0.3, min(9.7, round(_safe_float(nxt.get("X")), 2)))
                 y = max(0.3, min(19.7, round(_safe_float(nxt.get("Y")), 2)))
-                targets.append({"x": x, "y": y, "type": "player_hit"})
+                if is_fault and sy is not None:
+                    net_y = 10.0
+                    if (sy < net_y and y > net_y) or (sy > net_y and y < net_y):
+                        is_fault = False
+                targets.append({"x": x, "y": y, "type": "player_hit", "is_fault": is_fault})
                 break
     return targets
 

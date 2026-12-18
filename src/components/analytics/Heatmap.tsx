@@ -384,6 +384,7 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
   }, [matchId, player?.id, player?.name, player?.position]);
 
   const playerId = player?.playerId || `J${player?.id || 1}`;
+  const isTeamB = playerId === 'J3' || playerId === 'J4';
   const realPos = analyticsData?.position?.[playerId];
   const realSummary = analyticsData?.summary?.[playerId];
 
@@ -397,15 +398,18 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
     if (!maxPct) return null;
     return cells.map((c: any) => {
       const norm = c.pct / maxPct;
-      const onPlayerSide = c.y < 10;
+      // Force all heat to player's side (y<10 → bottom/RIGHT in horizontal)
+      // like trajectory per-hit symmetry
+      const cx = c.y >= 10 ? 10 - c.x : c.x;
+      const cy = c.y >= 10 ? 20 - c.y : c.y;
       return {
-        x: onPlayerSide ? M + ((10 - c.x) / 10) * CW : M + (c.x / 10) * CW,
-        y: onPlayerSide ? M + ((20 - c.y) / 20) * CH : M + (c.y / 20) * CH,
+        x: M + (cx / 10) * CW,
+        y: M + ((20 - cy) / 20) * CH,
         r: 14 + norm * 32,
         i: Math.min(1, 0.3 + norm * 0.7),
       };
     });
-  }, [realPos]);
+  }, [realPos, isTeamB]);
 
   const realLandings = useMemo((): BallLanding[] | null => {
     const tm = realShots?.target_map;
@@ -418,16 +422,19 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
       player_hit: "#10B981",
     };
     return tm.map((t: any, i: number) => {
-      const onOpponentSide = t.y < 10;
+      // Apply Team B symmetry, then force all dots to opponent's side (y>=10 → top/LEFT)
+      let tx = isTeamB ? 10 - t.x : t.x;
+      let ty = isTeamB ? 20 - t.y : t.y;
+      if (ty < 10) { tx = 10 - tx; ty = 20 - ty; }
       return {
         id: i,
-        x: onOpponentSide ? M + ((10 - t.x) / 10) * CW : M + (t.x / 10) * CW,
-        y: onOpponentSide ? M + (t.y / 20) * CH : M + ((20 - t.y) / 20) * CH,
+        x: M + (tx / 10) * CW,
+        y: M + ((20 - ty) / 20) * CH,
         color: typeColor[t.type] || "#10B981",
         size: 2.2,
       };
     });
-  }, [realShots]);
+  }, [realShots, isTeamB]);
 
   const displayData = useMemo(() => {
     const total = realShots?.total ?? totalShots;
@@ -468,7 +475,7 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
 
   const quickStats = [
     { label: "Frappes", value: shotsVal, unit: "" },
-    { label: "Couverture", value: `${heatmapData.coveragePct}`, unit: "%" },
+    { label: "Couverture", value: `${realPos?.surface_pct ?? heatmapData.coveragePct}`, unit: "%" },
     { label: "Vitesse Max", value: speedVal, unit: "km/h" },
   ];
 

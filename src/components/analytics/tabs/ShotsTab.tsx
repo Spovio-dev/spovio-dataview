@@ -36,6 +36,7 @@ interface TrajectoryItem {
   target: string;
   pct: string;
   isDashed?: boolean;
+  t_s?: number;
 }
 
 interface CategoryMeta {
@@ -905,8 +906,8 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
   const playerId = player.playerId || `J${player.id}`;
   const realData = analyticsData?.shots?.[playerId];
 
-  const { dynamicShotData, dynamicCategoryMap, maxSmashStr, avgSpeedStr, reactionAvg, reactionMin, realTopShots } = useMemo(() => {
-    const total = player.shots || 130;
+  const { dynamicShotData, dynamicCategoryMap, maxSmashStr, avgSpeedStr, reactionAvg, reactionMin, realTopShots, totalShots, hasRealTrajectories, matchDuration } = useMemo(() => {
+    const total = realData?.total || player.shots || 130;
     const pId = player.id || 1;
     const seed = pId * 1337 + total;
 
@@ -916,7 +917,11 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
     const smash = Math.round(total * 0.09);
     const band = Math.max(1, total - (cd + rev + vol + smash));
 
-    const sData = [
+    const sData = realData?.hit_zone ? [
+      { name: 'Fond de court', value: Math.round(total * realData.hit_zone.back_pct / 100), color: '#0066FF' },
+      { name: 'Mi-court', value: Math.round(total * realData.hit_zone.mid_pct / 100), color: '#F97316' },
+      { name: 'Au filet', value: Math.round(total * realData.hit_zone.net_pct / 100), color: '#00D98B' },
+    ] : [
       { name: 'Coup droit', value: cd, color: '#0066FF' },
       { name: 'Revers', value: rev, color: '#8B5CF6' },
       { name: 'Volée', value: vol, color: '#00D98B' },
@@ -1089,10 +1094,10 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
 
     // If real trajectories exist, convert them to TrajectoryItem format
     if (realData?.trajectories?.length) {
+      const faultColor = '#EF4444';
       const typeColorMap: Record<string, string> = {
         floor_bounce: '#0066FF',
-        net_crossing: '#8B5CF6',
-        net_hit: '#EF4444',
+        net_hit: '#F97316',
         wall_Y0: '#FBBF24',
         wall_Y20: '#FBBF24',
         wall_X0: '#00D98B',
@@ -1101,8 +1106,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
       };
       const typeLabelMap: Record<string, string> = {
         floor_bounce: 'Rebond au sol',
-        net_crossing: 'Passage filet',
-        net_hit: 'Balle au filet',
+        net_hit: 'Filet (correcte)',
         wall_Y0: 'Vitre fond',
         wall_Y20: 'Vitre fond',
         wall_X0: 'Vitre latérale',
@@ -1110,25 +1114,37 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         player_hit: 'Retour direct',
       };
       // Scale real court coords (0-10m x 0-20m) to SVG coords (~0-250 x ~0-470)
+      // Per-hit normalization: if hit starts from far side (Y>10), rotate 180°
+      // so ALL trajectories start from the bottom half
       const scaleX = (x: number) => (x / 10.0) * 250;
       const scaleY = (y: number) => ((20.0 - y) / 20.0) * 470;
 
-      const realTrajs: TrajectoryItem[] = realData.trajectories.map((t: any, i: number) => ({
+      const realTrajs: TrajectoryItem[] = realData.trajectories.map((t: any, i: number) => {
+        const flip = t.startY > 10;
+        const sx = flip ? 10 - t.startX : t.startX;
+        const sy = flip ? 20 - t.startY : t.startY;
+        const ex = flip ? 10 - t.endX : t.endX;
+        const ey = flip ? 20 - t.endY : t.endY;
+        return {
         id: `real-${i}`,
-        name: typeLabelMap[t.type] || t.type,
+        name: t.is_fault ? 'Faute' : (typeLabelMap[t.type] || t.type),
         category: 'all',
-        startX: scaleX(t.startX),
-        startY: scaleY(t.startY),
-        endX: scaleX(t.endX),
-        endY: scaleY(t.endY),
+        startX: scaleX(sx),
+        startY: scaleY(sy),
+        endX: scaleX(ex),
+        endY: scaleY(ey),
         curveOffset: (Math.sin(i * 1.7) * 15),
-        color: typeColorMap[t.type] || '#0066FF',
+        color: t.is_fault ? faultColor : (typeColorMap[t.type] || '#0066FF'),
         speed: `${Math.round(t.speed_kmh)} km/h`,
-        target: typeLabelMap[t.type] || t.type,
+        target: t.is_fault ? 'Faute' : (typeLabelMap[t.type] || t.type),
         pct: `${realData.trajectories.length} coups`,
-      }));
+        isDashed: t.is_fault,
+        t_s: t.t_s,
+      }; });
 
-      map.all = { id: 'all', label: `Toutes les trajectoires (${realTrajs.length})`, trajectories: realTrajs, cards: [], insight: `${realTrajs.length} coups analysés avec précision` };
+      const faultCount = realData.trajectories.filter((t: any) => t.is_fault).length;
+      const validCount = realData.trajectories.length - faultCount;
+      map.all = { id: 'all', label: `Toutes les trajectoires (${realTrajs.length})`, trajectories: realTrajs, cards: [], insight: `${validCount} valides · ${faultCount} fautes` };
     }
 
     return {
@@ -1139,14 +1155,171 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
       reactionAvg: rAvg,
       reactionMin: rMin,
       realTopShots: rTopShots,
+      totalShots: total,
+      hasRealTrajectories: !!realData?.trajectories?.length,
+      matchDuration: analyticsData?.duration_s || 0,
     };
-  }, [player, realData]);
+  }, [player, realData, analyticsData]);
 
   const currentCategoryMeta = dynamicCategoryMap[selectedCategory] || dynamicCategoryMap.all;
-  const activeTrajectories = currentCategoryMeta.trajectories;
+  const [timeSliderValue, setTimeSliderValue] = useState<number>(100);
+  const [isTimeFilterActive, setIsTimeFilterActive] = useState(false);
+
+  const allTrajs = currentCategoryMeta.trajectories;
+  const activeTrajectories = useMemo(() => {
+    if (!isTimeFilterActive || !hasRealTrajectories || !matchDuration) return allTrajs;
+    const maxTime = (timeSliderValue / 100) * matchDuration;
+    return allTrajs.filter(t => t.t_s != null && t.t_s <= maxTime);
+  }, [allTrajs, timeSliderValue, isTimeFilterActive, hasRealTrajectories, matchDuration]);
+
+  const formatTime = (seconds: number) => {
+    const m = Math.floor(seconds / 60);
+    const s = Math.floor(seconds % 60);
+    return `${m}:${s.toString().padStart(2, '0')}`;
+  };
 
   return (
     <div className="space-y-6">
+      {/* Trajectories & Target Map */}
+      <motion.div
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.1 }}
+        className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-6 shadow-lg space-y-4"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Target className="w-5 h-5 text-primary shrink-0" />
+            <h3 className="font-bold tracking-wide text-foreground text-xs sm:text-base" style={{ fontFamily: 'Montserrat, sans-serif' }}>
+              TRAJECTOIRES & CIBLES ADVERSES
+            </h3>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={() => setOrientation(prev => prev === 'horizontal' ? 'vertical' : 'horizontal')}
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-muted/60 hover:bg-muted text-[11px] font-mono text-muted-foreground hover:text-foreground transition-colors border border-border/60 cursor-pointer"
+              title="Changer l'orientation"
+            >
+              <RotateCw size={12} className="text-primary" />
+              <span className="hidden sm:inline">{isHorizontal ? 'Vue Verticale' : 'Vue Horizontale'}</span>
+            </button>
+            <span className="text-[10px] sm:text-xs font-mono font-bold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
+              Vecteurs de tir
+            </span>
+          </div>
+        </div>
+
+        {/* Category Filter Tabs */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden pb-1">
+          {(hasRealTrajectories ? [
+            { id: 'all', label: `Toutes les trajectoires (${totalShots})` },
+          ] : [
+            { id: 'all', label: `Toutes les trajectoires (${totalShots})` },
+            { id: 'coup_droit', label: `Coups Droits (${dynamicCategoryMap.coup_droit?.trajectories.length || 0})` },
+            { id: 'revers', label: `Revers (${dynamicCategoryMap.revers?.trajectories.length || 0})` },
+            { id: 'volee', label: `Volées (${dynamicCategoryMap.volee?.trajectories.length || 0})` },
+            { id: 'smash', label: `Smashes (${dynamicCategoryMap.smash?.trajectories.length || 0})` },
+            { id: 'bandeja', label: `Bandejas & Lobs (${dynamicCategoryMap.bandeja?.trajectories.length || 0})` },
+          ]).map((tab) => {
+            const isActive = selectedCategory === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setSelectedCategory(tab.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-mono font-semibold transition-all whitespace-nowrap cursor-pointer ${
+                  isActive
+                    ? 'bg-primary text-primary-foreground shadow-xs'
+                    : 'bg-muted/50 text-muted-foreground hover:text-foreground hover:bg-muted'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Time Slider */}
+        {hasRealTrajectories && matchDuration > 0 && (
+          <div className="flex items-center gap-3 px-1">
+            <button
+              onClick={() => { setIsTimeFilterActive(!isTimeFilterActive); if (!isTimeFilterActive) setTimeSliderValue(100); }}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-mono font-semibold transition-all whitespace-nowrap cursor-pointer border ${
+                isTimeFilterActive
+                  ? 'bg-primary/10 text-primary border-primary/30'
+                  : 'bg-muted/50 text-muted-foreground border-border/60 hover:text-foreground hover:bg-muted'
+              }`}
+            >
+              <Clock size={12} />
+              <span className="hidden sm:inline">Timeline</span>
+            </button>
+            {isTimeFilterActive && (
+              <div className="flex items-center gap-2 flex-1 min-w-0">
+                <span className="text-[10px] font-mono text-muted-foreground whitespace-nowrap">0:00</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={100}
+                  value={timeSliderValue}
+                  onChange={(e) => setTimeSliderValue(Number(e.target.value))}
+                  className="flex-1 h-1.5 accent-primary cursor-pointer"
+                />
+                <span className="text-[10px] font-mono text-primary font-bold whitespace-nowrap">
+                  {formatTime((timeSliderValue / 100) * matchDuration)}
+                </span>
+                <span className="text-[10px] font-mono text-muted-foreground px-1.5 py-0.5 rounded bg-muted/60 border border-border/40 whitespace-nowrap">
+                  {activeTrajectories.length} / {allTrajs.length}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Padel Court Directional Trajectory Map Canvas */}
+        <div className="relative w-full rounded-2xl overflow-hidden bg-gradient-to-b from-card to-muted/20 border border-border/70 p-2.5 sm:p-4 flex flex-col items-center justify-center shadow-xl">
+          <PadelCourtCanvas isHorizontal={isHorizontal} trajectories={activeTrajectories} />
+
+          {/* Active Trajectories Legend List */}
+          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mt-3 pt-3 border-t border-border/50 w-full">
+            {(() => {
+              const groups = Array.from(new Set(activeTrajectories.map((t) => t.name))).map((uniqueName) => {
+                const matching = activeTrajectories.filter((t) => t.name === uniqueName);
+                return { name: uniqueName, count: matching.length, color: matching[0].color };
+              });
+              return groups.map((g, idx) => (
+                <div key={idx} className="flex items-center gap-1.5 text-xs font-mono bg-muted/40 px-2.5 py-1 rounded-lg border border-border/40 shadow-2xs">
+                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: g.color }} />
+                  <span className="font-semibold text-foreground">{g.name} ({g.count})</span>
+                </div>
+              ));
+            })()}
+          </div>
+
+          {/* Dynamic Trajectory Details Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3 pt-3 border-t border-border/50 w-full">
+            {currentCategoryMeta.cards.map((c, i) => (
+              <div key={i} className="p-2.5 rounded-xl bg-muted/40 border border-border/60 flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] text-muted-foreground font-mono block">{c.title}</span>
+                  <span className="text-xs font-bold text-foreground">{c.value}</span>
+                </div>
+                <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${c.badgeBg} ${c.badgeText}`}>
+                  {c.badge}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* AI Tactical Insight */}
+        <div className="p-3 sm:p-3.5 bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-cyan-500/15 border border-emerald-500/30 rounded-xl flex items-center gap-2.5 text-foreground shadow-xs">
+          <Sparkles className="w-4 h-4 text-emerald-500 shrink-0 animate-pulse" />
+          <p className="text-xs sm:text-sm font-medium">
+            <span className="font-bold text-emerald-600 dark:text-emerald-400">Analyse IA :</span> {currentCategoryMeta.insight}
+          </p>
+        </div>
+      </motion.div>
+
       {/* Shot Distribution */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
@@ -1154,7 +1327,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-6 shadow-lg"
       >
         <h3 className="font-bold mb-4 text-center tracking-wide text-sm sm:text-base" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-          RÉPARTITION DES FRAPPES ({player.shots} total)
+          {realData?.hit_zone ? 'RÉPARTITION PAR ZONE DE FRAPPE' : 'RÉPARTITION DES FRAPPES'} ({totalShots} total)
         </h3>
 
         <ResponsiveContainer width="100%" height={250}>
@@ -1187,14 +1360,14 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                 <div className="w-20 sm:w-24 h-2 bg-muted rounded-full overflow-hidden">
                   <motion.div
                     initial={{ width: 0 }}
-                    animate={{ width: `${(shot.value / player.shots) * 100}%` }}
+                    animate={{ width: `${(shot.value / totalShots) * 100}%` }}
                     transition={{ duration: 1, delay: 0.2 + index * 0.1 }}
                     className="h-full rounded-full"
                     style={{ backgroundColor: shot.color }}
                   />
                 </div>
                 <span className="text-xs sm:text-sm font-bold min-w-[55px] sm:min-w-[60px] text-right font-mono">
-                  {shot.value} ({((shot.value / player.shots) * 100).toFixed(1)}%)
+                  {shot.value} ({((shot.value / totalShots) * 100).toFixed(1)}%)
                 </span>
               </div>
             </div>
@@ -1261,116 +1434,6 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         </motion.div>
       )}
 
-      {/* Trajectories & Target Map */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-6 shadow-lg space-y-4"
-      >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Target className="w-5 h-5 text-primary shrink-0" />
-            <h3 className="font-bold tracking-wide text-foreground text-xs sm:text-base" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-              TRAJECTOIRES & CIBLES ADVERSES
-            </h3>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={() => setOrientation(prev => prev === 'horizontal' ? 'vertical' : 'horizontal')}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-muted/60 hover:bg-muted text-[11px] font-mono text-muted-foreground hover:text-foreground transition-colors border border-border/60 cursor-pointer"
-              title="Changer l'orientation"
-            >
-              <RotateCw size={12} className="text-primary" />
-              <span className="hidden sm:inline">{isHorizontal ? 'Vue Verticale' : 'Vue Horizontale'}</span>
-            </button>
-            <span className="text-[10px] sm:text-xs font-mono font-bold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-              Vecteurs de tir
-            </span>
-          </div>
-        </div>
-
-        {/* Category Filter Tabs */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden pb-1">
-          {[
-            { id: 'all', label: `Toutes les trajectoires (${player.shots})` },
-            { id: 'coup_droit', label: `Coups Droits (${dynamicCategoryMap.coup_droit?.trajectories.length || 0})` },
-            { id: 'revers', label: `Revers (${dynamicCategoryMap.revers?.trajectories.length || 0})` },
-            { id: 'volee', label: `Volées (${dynamicCategoryMap.volee?.trajectories.length || 0})` },
-            { id: 'smash', label: `Smashes (${dynamicCategoryMap.smash?.trajectories.length || 0})` },
-            { id: 'bandeja', label: `Bandejas & Lobs (${dynamicCategoryMap.bandeja?.trajectories.length || 0})` },
-          ].map((tab) => {
-            const isActive = selectedCategory === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setSelectedCategory(tab.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-mono font-semibold transition-all whitespace-nowrap cursor-pointer ${
-                  isActive
-                    ? 'bg-primary text-primary-foreground shadow-xs'
-                    : 'bg-muted/50 text-muted-foreground hover:text-foreground hover:bg-muted'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Padel Court Directional Trajectory Map Canvas */}
-        <div className="relative w-full rounded-2xl overflow-hidden bg-gradient-to-b from-card to-muted/20 border border-border/70 p-2.5 sm:p-4 flex flex-col items-center justify-center shadow-xl">
-          <PadelCourtCanvas isHorizontal={isHorizontal} trajectories={activeTrajectories} />
-
-          {/* Active Trajectories Legend List (Grouped cleanly) */}
-          <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mt-3 pt-3 border-t border-border/50 w-full">
-            {selectedCategory === 'all' ? (
-              dynamicShotData.map((item, idx) => (
-                <div key={idx} className="flex items-center gap-1.5 text-xs font-mono bg-muted/40 px-2.5 py-1 rounded-lg border border-border/40 shadow-2xs">
-                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.color }} />
-                  <span className="font-semibold text-foreground">{item.name} ({item.value})</span>
-                </div>
-              ))
-            ) : (
-              // Unique direction groups for selected category
-              Array.from(new Set(activeTrajectories.map((t) => t.name))).map((uniqueName, idx) => {
-                const matching = activeTrajectories.filter((t) => t.name === uniqueName);
-                const sample = matching[0];
-                return (
-                  <div key={idx} className="flex items-center gap-1.5 text-xs font-mono bg-muted/40 px-2.5 py-1 rounded-lg border border-border/40 shadow-2xs">
-                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: sample.color }} />
-                    <span className="font-semibold text-foreground">{uniqueName} ({matching.length})</span>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          {/* Dynamic Trajectory Details Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3 pt-3 border-t border-border/50 w-full">
-            {currentCategoryMeta.cards.map((c, i) => (
-              <div key={i} className="p-2.5 rounded-xl bg-muted/40 border border-border/60 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] text-muted-foreground font-mono block">{c.title}</span>
-                  <span className="text-xs font-bold text-foreground">{c.value}</span>
-                </div>
-                <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${c.badgeBg} ${c.badgeText}`}>
-                  {c.badge}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* AI Tactical Insight */}
-        <div className="p-3 sm:p-3.5 bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-cyan-500/15 border border-emerald-500/30 rounded-xl flex items-center gap-2.5 text-foreground shadow-xs">
-          <Sparkles className="w-4 h-4 text-emerald-500 shrink-0 animate-pulse" />
-          <p className="text-xs sm:text-sm font-medium">
-            <span className="font-bold text-emerald-600 dark:text-emerald-400">Analyse IA :</span> {currentCategoryMeta.insight}
-          </p>
-        </div>
-      </motion.div>
-
       {/* Hit Zone + Ball Height (cross-CSV) */}
       {realData?.hit_zone && (
         <motion.div
@@ -1412,14 +1475,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         </motion.div>
       )}
 
-      {/* Match Highlights / Shorts Carousel */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.4 }}
-      >
-        <MatchHighlightsReel player={player} />
-      </motion.div>
+      {/* Match Highlights hidden — video analysis data not available in CSV */}
     </div>
   );
 }
