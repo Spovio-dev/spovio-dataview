@@ -1106,7 +1106,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
       };
       const typeLabelMap: Record<string, string> = {
         floor_bounce: 'Rebond au sol',
-        net_hit: 'Filet (correcte)',
+        net_hit: 'Balle au filet',
         wall_Y0: 'Vitre fond',
         wall_Y20: 'Vitre fond',
         wall_X0: 'Vitre latérale',
@@ -1127,16 +1127,16 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         const ey = flip ? 20 - t.endY : t.endY;
         return {
         id: `real-${i}`,
-        name: (t.is_fault && !t.type?.startsWith('wall_')) ? 'Faute' : (typeLabelMap[t.type] || t.type),
+        name: (t.is_fault && !t.type?.startsWith('wall_') && t.type !== 'net_hit') ? 'Faute' : (typeLabelMap[t.type] || t.type),
         category: 'all',
         startX: scaleX(sx),
         startY: scaleY(sy),
         endX: scaleX(ex),
         endY: scaleY(ey),
         curveOffset: (Math.sin(i * 1.7) * 15),
-        color: (t.is_fault && !t.type?.startsWith('wall_')) ? faultColor : (typeColorMap[t.type] || '#0066FF'),
+        color: (t.is_fault && !t.type?.startsWith('wall_') && t.type !== 'net_hit') ? faultColor : (typeColorMap[t.type] || '#0066FF'),
         speed: `${Math.round(t.speed_kmh)} km/h`,
-        target: (t.is_fault && !t.type?.startsWith('wall_')) ? 'Faute' : (typeLabelMap[t.type] || t.type),
+        target: (t.is_fault && !t.type?.startsWith('wall_') && t.type !== 'net_hit') ? 'Faute' : (typeLabelMap[t.type] || t.type),
         pct: `${realData.trajectories.length} coups`,
         isDashed: t.is_fault,
         t_s: t.t_s,
