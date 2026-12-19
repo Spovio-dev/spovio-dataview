@@ -1808,10 +1808,10 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
 
     return {
         "analytics": {
-            "match_id": "demo-match",
-            "date": "2026-12-12",
-            "venue": "Yalla Padel Sousse",
-            "court": "Court 1",
+            "match_id": "",
+            "date": "",
+            "venue": "",
+            "court": "",
             "duration_s": duration_s,
             "fps": FPS,
             "ball_coverage_pct": ball_coverage,

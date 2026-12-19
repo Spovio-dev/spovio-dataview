@@ -94,6 +94,24 @@ def _compute_match(match_id: str) -> dict:
     # Stamp match_id
     result["analytics"]["match_id"] = match_id
 
+    # Load optional meta.json for venue/date/court
+    import json
+    from datetime import datetime
+    meta_path = match_dir / "meta.json"
+    if meta_path.exists():
+        with open(meta_path, encoding="utf-8") as f:
+            meta = json.load(f)
+        for key in ("date", "venue", "court"):
+            if key in meta:
+                result["analytics"][key] = meta[key]
+
+    # If date still empty, derive from CSV file modification time
+    if not result["analytics"].get("date"):
+        csv_file = match_dir / "players_frames.csv"
+        if csv_file.exists():
+            mtime = csv_file.stat().st_mtime
+            result["analytics"]["date"] = datetime.fromtimestamp(mtime).strftime("%Y-%m-%d")
+
     result = _sanitize(result)
     _cache[match_id] = result
     return result
@@ -148,12 +166,18 @@ def get_video(match_id: str):
                 "player_name": p["player_name"],
             })
 
+        date = analytics.get("date", "")
+        venue = analytics.get("venue", "")
+        court = analytics.get("court", "")
+        parts = [p for p in [date, venue, court] if p]
+        title = " / ".join(parts) if parts else match_id
+
         return jsonify({
             "id": match_id,
-            "title": f"{analytics.get('date', '')}/{analytics.get('venue', '')} /{analytics.get('court', '')}",
-            "court_name": analytics.get("court", "Court 1"),
-            "venue": analytics.get("venue", ""),
-            "date": analytics.get("date", ""),
+            "title": title,
+            "court_name": court or match_id,
+            "venue": venue,
+            "date": date,
             "recorded_at": analytics.get("date", ""),
             "duration_seconds": analytics.get("duration_s", 0),
             "duration": analytics.get("duration_s", 0),
