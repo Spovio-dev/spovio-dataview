@@ -1585,25 +1585,32 @@ def compute_summary(
     position: dict,
     intensity: dict,
     shots: dict,
+    serve_returns: dict,
     player: str,
 ) -> dict:
     # --- best stats ---
     best = []
 
-    # Service regularity (from valid_pct as proxy)
-    valid = position.get("valid_pct", 0)
-    qual = "Excellente" if valid > 80 else "Bonne base" if valid > 60 else "À améliorer"
-    best.append({"label": "Régularité au Service", "value": f"{valid}%", "qualifier": qual})
+    # Service regularity — use actual first-serve % from serve_returns
+    srv = serve_returns.get("serve", {})
+    first_pct = srv.get("first_serve_pct", 0)
+    qual = "Excellente" if first_pct > 80 else "Bonne base" if first_pct > 60 else "À améliorer"
+    sub = "Sécurité de mise en jeu" if first_pct > 70 else "Marge de progression au service"
+    best.append({"label": "Régularité au Service", "value": f"{first_pct}%",
+                 "qualifier": qual, "subtitle": f"{first_pct}% de premières balles"})
 
-    # Speed
-    speed = position.get("speed_max_kmh", 0)
-    qual = "Explosif" if speed > 22 else "Contrôlé" if speed > 15 else "Modéré"
-    best.append({"label": "Vitesse Max", "value": f"{speed} km/h", "qualifier": qual})
+    # Speed — use ball/shot speed, not player movement speed
+    speed = shots.get("speed_max_kmh", 0)
+    qual = "Explosif" if speed > 100 else "Puissant" if speed > 60 else "Contrôlé" if speed > 30 else "Modéré"
+    best.append({"label": "Vitesse Max Frappe", "value": f"{speed} km/h",
+                 "qualifier": qual, "subtitle": "Vitesse maximale de frappe"})
 
     # Volume
     dist = position.get("distance_km", 0)
     qual = "Très actif" if dist > 3 else "Actif" if dist > 2 else "Modéré"
-    best.append({"label": "Volume de Jeu", "value": f"{dist} km", "qualifier": qual})
+    sub = "Excellente mobilité générale" if dist > 2 else "Mobilité correcte"
+    best.append({"label": "Volume de Jeu", "value": f"{dist} km",
+                 "qualifier": qual, "subtitle": f"{dist} km parcourus"})
 
     # --- coach advice ---
     strengths, improvements = _coach_tips(position, intensity, shots)
@@ -1651,11 +1658,10 @@ def _coach_tips(pos: dict, intens: dict, shots: dict) -> tuple[list[str], list[s
         improvements.append("Préparer la raquette plus tôt sur les balles rapides")
     improvements.append("Laisser la balle taper la vitre arrière pour se donner du temps")
 
-    # Ensure we have at least 3 each
-    while len(strengths) < 3:
-        strengths.append("Bon engagement au service")
-    while len(improvements) < 3:
-        improvements.append("Varier les angles de frappe")
+    if not strengths:
+        strengths.append("Données insuffisantes pour identifier des points forts")
+    if not improvements:
+        improvements.append("Données insuffisantes pour des axes d'amélioration")
 
     return strengths[:4], improvements[:4]
 
@@ -1729,7 +1735,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
         contrib = compute_contribution(rallies, hits, p)
         serve_ret = compute_serve_returns(rallies, hits, p, pf)
         cross = compute_cross_csv(pf, hits, rallies, ball, p)
-        summ = compute_summary(pos, intens, sh, p)
+        summ = compute_summary(pos, intens, sh, serve_ret, p)
 
         position_data[p] = {
             "timeline": pos["timeline"],

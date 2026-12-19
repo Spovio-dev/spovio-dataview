@@ -151,81 +151,27 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
             Direction du Service
           </h3>
         </div>
-        <div className="flex items-center gap-6">
-          <div className="w-40 h-40 shrink-0">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie
-                  data={aimingData}
-                  cx="50%"
-                  cy="50%"
-                  innerRadius={35}
-                  outerRadius={60}
-                  paddingAngle={3}
-                  dataKey="value"
-                  stroke="none"
-                >
-                  {aimingData.map((entry, i) => (
-                    <Cell key={i} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip
-                  contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '12px', fontSize: '12px' }}
-                  formatter={(val: number) => [`${val}%`, '']}
-                />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="flex-1 space-y-3">
-            {aimingData.map((d) => (
-              <div key={d.name}>
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-muted-foreground font-medium">{d.name}</span>
-                  <span className="font-bold">{d.value}%</span>
-                </div>
-                <div className="h-2 bg-muted/50 rounded-full overflow-hidden">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${d.value}%` }}
-                    transition={{ duration: 0.8, delay: 0.3 }}
-                    className="h-full rounded-full"
-                    style={{ backgroundColor: d.color }}
-                  />
-                </div>
+        <div className="space-y-3">
+          {aimingData.map((d) => (
+            <div key={d.name}>
+              <div className="flex justify-between text-xs mb-1">
+                <span className="text-muted-foreground font-medium">{d.name}</span>
+                <span className="font-bold">{d.value}%</span>
               </div>
-            ))}
-          </div>
+              <div className="h-2 bg-muted/50 rounded-full overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${d.value}%` }}
+                  transition={{ duration: 0.8, delay: 0.3 }}
+                  className="h-full rounded-full"
+                  style={{ backgroundColor: d.color }}
+                />
+              </div>
+            </div>
+          ))}
         </div>
       </motion.div>
 
-      {/* Serve Effectiveness */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.15 }}
-        className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5"
-      >
-        <div className="flex items-center gap-2 mb-4">
-          <ArrowUpRight className="w-4 h-4 text-emerald-500" />
-          <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
-            Efficacité du Service
-          </h3>
-        </div>
-        <div className="grid grid-cols-3 gap-3">
-          <div className="bg-primary/10 rounded-xl p-4 text-center">
-            <p className="text-2xl font-extrabold text-primary">{serveCount}</p>
-            <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Total Services</p>
-          </div>
-          <div className="bg-emerald-500/10 rounded-xl p-4 text-center">
-            <p className="text-2xl font-extrabold text-emerald-500">{serveWinnersPct}%</p>
-            <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Aces / Winners</p>
-          </div>
-          <div className="bg-cyan-500/10 rounded-xl p-4 text-center">
-            <p className="text-2xl font-extrabold text-cyan-500">{avgServeSpeed}</p>
-            <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">km/h moy.</p>
-          </div>
-        </div>
-      </motion.div>
 
       {/* Returns */}
       <motion.div
@@ -262,14 +208,6 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
               </Bar>
             </BarChart>
           </ResponsiveContainer>
-        </div>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          {returnData.map((d) => (
-            <div key={d.name} className="rounded-xl p-2 text-center" style={{ backgroundColor: `${d.color}15` }}>
-              <p className="text-lg font-extrabold" style={{ color: d.color }}>{d.value}%</p>
-              <p className="text-[10px] text-muted-foreground font-semibold">{d.name}</p>
-            </div>
-          ))}
         </div>
       </motion.div>
 

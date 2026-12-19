@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { TrendingUp, TrendingDown, Target, Shield, Zap, AlertTriangle } from 'lucide-react';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
+import { ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, Cell } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
 
@@ -79,49 +79,6 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
         />
       </div>
 
-      {/* Contribution Pie */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5"
-      >
-        <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground mb-4">
-          Répartition de la Contribution
-        </h3>
-        <div className="h-48">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie
-                data={contributionData}
-                cx="50%"
-                cy="50%"
-                innerRadius={50}
-                outerRadius={80}
-                paddingAngle={4}
-                dataKey="value"
-                stroke="none"
-              >
-                {contributionData.map((entry, i) => (
-                  <Cell key={i} fill={entry.color} />
-                ))}
-              </Pie>
-              <Tooltip
-                contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '12px', fontSize: '12px' }}
-                formatter={(val: number) => [`${val}%`, '']}
-              />
-            </PieChart>
-          </ResponsiveContainer>
-        </div>
-        <div className="flex justify-center gap-6 mt-2">
-          {contributionData.map((d) => (
-            <div key={d.name} className="flex items-center gap-2 text-xs">
-              <div className="w-3 h-3 rounded-full" style={{ backgroundColor: d.color }} />
-              <span className="text-muted-foreground">{d.name}</span>
-              <span className="font-bold">{d.value}%</span>
-            </div>
-          ))}
-        </div>
-      </motion.div>
 
       {/* How You Win */}
       <motion.div
@@ -153,16 +110,6 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
               </Bar>
             </BarChart>
           </ResponsiveContainer>
-        </div>
-        <div className="mt-3 grid grid-cols-2 gap-3">
-          <div className="bg-emerald-500/10 rounded-xl p-3 text-center">
-            <p className="text-xl font-extrabold text-emerald-500">{howWin.winners}%</p>
-            <p className="text-[10px] text-muted-foreground font-semibold uppercase">Winners</p>
-          </div>
-          <div className="bg-cyan-500/10 rounded-xl p-3 text-center">
-            <p className="text-xl font-extrabold text-cyan-500">{howWin.opponentErrors}%</p>
-            <p className="text-[10px] text-muted-foreground font-semibold uppercase">Err. Adversaire</p>
-          </div>
         </div>
       </motion.div>
 
@@ -196,20 +143,6 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
               </Bar>
             </BarChart>
           </ResponsiveContainer>
-        </div>
-        <div className="mt-3 grid grid-cols-3 gap-2">
-          <div className="bg-rose-500/10 rounded-xl p-3 text-center">
-            <p className="text-lg font-extrabold text-rose-500">{howLose.netErrors}%</p>
-            <p className="text-[10px] text-muted-foreground font-semibold uppercase">Err. Filet</p>
-          </div>
-          <div className="bg-orange-500/10 rounded-xl p-3 text-center">
-            <p className="text-lg font-extrabold text-orange-500">{howLose.wallErrors}%</p>
-            <p className="text-[10px] text-muted-foreground font-semibold uppercase">Err. Mur</p>
-          </div>
-          <div className="bg-purple-500/10 rounded-xl p-3 text-center">
-            <p className="text-lg font-extrabold text-purple-500">{howLose.opponentWinners}%</p>
-            <p className="text-[10px] text-muted-foreground font-semibold uppercase">Winners Adv.</p>
-          </div>
         </div>
       </motion.div>
 

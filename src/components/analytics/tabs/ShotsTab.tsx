@@ -1094,15 +1094,15 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
 
     // If real trajectories exist, convert them to TrajectoryItem format
     if (realData?.trajectories?.length) {
-      const faultColor = '#EF4444';
+      const faultColor = '#FF4757';
       const typeColorMap: Record<string, string> = {
-        floor_bounce: '#0066FF',
-        net_hit: '#F97316',
-        wall_Y0: '#FBBF24',
-        wall_Y20: '#FBBF24',
-        wall_X0: '#00D98B',
-        wall_X10: '#00D98B',
-        player_hit: '#00F2FE',
+        floor_bounce: '#C8FF00',
+        net_hit: '#FF6B6B',
+        wall_Y0: '#FFD93D',
+        wall_Y20: '#FFD93D',
+        wall_X0: '#FF9FF3',
+        wall_X10: '#FF9FF3',
+        player_hit: '#00FFB2',
       };
       const typeLabelMap: Record<string, string> = {
         floor_bounce: 'Rebond au sol',
@@ -1330,26 +1330,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
           {realData?.hit_zone ? 'RÉPARTITION PAR ZONE DE FRAPPE' : 'RÉPARTITION DES FRAPPES'} ({totalShots} total)
         </h3>
 
-        <ResponsiveContainer width="100%" height={250}>
-          <PieChart>
-            <Pie
-              data={dynamicShotData}
-              cx="50%"
-              cy="50%"
-              innerRadius={60}
-              outerRadius={90}
-              paddingAngle={2}
-              dataKey="value"
-            >
-              {dynamicShotData.map((entry, index) => (
-                <Cell key={`cell-${index}`} fill={entry.color} />
-              ))}
-            </Pie>
-            <Tooltip />
-          </PieChart>
-        </ResponsiveContainer>
-
-        <div className="space-y-2 mt-4">
+        <div className="space-y-2">
           {dynamicShotData.map((shot, index) => (
             <div key={index} className="flex items-center justify-between text-xs sm:text-sm">
               <div className="flex items-center gap-2">
@@ -1434,46 +1415,6 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         </motion.div>
       )}
 
-      {/* Hit Zone + Ball Height (cross-CSV) */}
-      {realData?.hit_zone && (
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.35 }}
-          className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-5 shadow-sm space-y-4"
-        >
-          <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-2">
-            <Activity className="w-4 h-4 text-primary" />
-            Zone de Frappe & Hauteur de Balle
-          </h3>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="bg-rose-500/10 rounded-xl p-3 text-center">
-              <p className="text-xl font-extrabold text-rose-500">{realData.hit_zone.net_pct}%</p>
-              <p className="text-[10px] text-muted-foreground font-semibold uppercase">Au Filet</p>
-            </div>
-            <div className="bg-amber-500/10 rounded-xl p-3 text-center">
-              <p className="text-xl font-extrabold text-amber-500">{realData.hit_zone.mid_pct}%</p>
-              <p className="text-[10px] text-muted-foreground font-semibold uppercase">Mi-court</p>
-            </div>
-            <div className="bg-primary/10 rounded-xl p-3 text-center">
-              <p className="text-xl font-extrabold text-primary">{realData.hit_zone.back_pct}%</p>
-              <p className="text-[10px] text-muted-foreground font-semibold uppercase">Fond</p>
-            </div>
-          </div>
-          {realData.ball_height && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="flex items-center justify-between bg-muted/30 rounded-xl px-4 py-2.5">
-                <span className="text-xs font-semibold text-muted-foreground uppercase">Hauteur max moy.</span>
-                <span className="text-sm font-extrabold text-foreground">{realData.ball_height.avg_max_m} m</span>
-              </div>
-              <div className="flex items-center justify-between bg-muted/30 rounded-xl px-4 py-2.5">
-                <span className="text-xs font-semibold text-muted-foreground uppercase">Balles hautes</span>
-                <span className="text-sm font-extrabold text-foreground">{realData.ball_height.high_ball_pct}%</span>
-              </div>
-            </div>
-          )}
-        </motion.div>
-      )}
 
       {/* Match Highlights hidden — video analysis data not available in CSV */}
     </div>
