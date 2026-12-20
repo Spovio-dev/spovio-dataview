@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Crosshair, Gauge, ArrowUpRight, RotateCw, Target, Shield } from 'lucide-react';
+import { Crosshair, Gauge, ArrowUpRight, RotateCw, Target, Shield, Timer, BarChart3 } from 'lucide-react';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
@@ -237,6 +237,101 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
           </div>
         </motion.div>
       )}
+
+      {/* Enriched: Rally endings, Side, Warmup, Rally length */}
+      {(() => {
+        const enriched = analyticsData?.enriched?.[playerId];
+        if (!enriched) return null;
+        const warmup = enriched.warmup_filter;
+        const side = enriched.side_performance;
+        const endings = enriched.rally_endings;
+        const rallyLen = enriched.rally_length;
+        const hasAny = (warmup?.match_serves > 0) || (side?.deuce_rallies > 0) || (Object.keys(endings || {}).length > 0) || (rallyLen?.avg_exchanges > 0);
+        if (!hasAny) return null;
+        return (
+          <>
+            {/* Warmup filter + Side performance */}
+            {(warmup?.match_serves > 0 || side?.deuce_rallies > 0) && (
+              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
+                className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5 space-y-4">
+                <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-2">
+                  <Timer className="w-4 h-4 text-primary" />
+                  Phases & Côtés
+                </h3>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {warmup?.match_serves > 0 && (
+                    <>
+                      <div className="bg-primary/10 rounded-xl p-3 text-center">
+                        <p className="text-xl font-extrabold text-primary">{warmup.match_serves}</p>
+                        <p className="text-[10px] text-muted-foreground font-semibold uppercase">Services match</p>
+                      </div>
+                      <div className="bg-muted/50 rounded-xl p-3 text-center">
+                        <p className="text-xl font-extrabold text-muted-foreground">{warmup.warmup_serves}</p>
+                        <p className="text-[10px] text-muted-foreground font-semibold uppercase">Services échauffement</p>
+                      </div>
+                    </>
+                  )}
+                  {side?.deuce_rallies > 0 && (
+                    <>
+                      <div className="bg-emerald-500/10 rounded-xl p-3 text-center">
+                        <p className="text-xl font-extrabold text-emerald-500">{side.deuce_rallies}</p>
+                        <p className="text-[10px] text-muted-foreground font-semibold uppercase">Côté Deuce</p>
+                      </div>
+                      <div className="bg-orange-500/10 rounded-xl p-3 text-center">
+                        <p className="text-xl font-extrabold text-orange-500">{side.advantage_rallies}</p>
+                        <p className="text-[10px] text-muted-foreground font-semibold uppercase">Côté Avantage</p>
+                      </div>
+                    </>
+                  )}
+                </div>
+              </motion.div>
+            )}
+
+            {/* Rally endings + Rally length */}
+            {(Object.keys(endings || {}).length > 0 || rallyLen?.avg_exchanges > 0) && (
+              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}
+                className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5 space-y-4">
+                <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-2">
+                  <BarChart3 className="w-4 h-4 text-cyan-500" />
+                  Structure des Rallies
+                </h3>
+                {rallyLen?.avg_exchanges > 0 && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div className="bg-cyan-500/10 rounded-xl p-3 text-center">
+                      <p className="text-xl font-extrabold text-cyan-500">{rallyLen.avg_exchanges}</p>
+                      <p className="text-[10px] text-muted-foreground font-semibold uppercase">Échanges / rally moy.</p>
+                    </div>
+                    <div className="bg-primary/10 rounded-xl p-3 text-center">
+                      <p className="text-xl font-extrabold text-primary">{rallyLen.max_exchanges}</p>
+                      <p className="text-[10px] text-muted-foreground font-semibold uppercase">Max échanges</p>
+                    </div>
+                    <div className="bg-orange-500/10 rounded-xl p-3 text-center">
+                      <p className="text-xl font-extrabold text-orange-500">{rallyLen.short_pct}%</p>
+                      <p className="text-[10px] text-muted-foreground font-semibold uppercase">Rallies courts (≤3)</p>
+                    </div>
+                    <div className="bg-emerald-500/10 rounded-xl p-3 text-center">
+                      <p className="text-xl font-extrabold text-emerald-500">{rallyLen.long_pct}%</p>
+                      <p className="text-[10px] text-muted-foreground font-semibold uppercase">Rallies longs (&gt;6)</p>
+                    </div>
+                  </div>
+                )}
+                {Object.keys(endings || {}).length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold text-muted-foreground uppercase mb-2">Fin de rally</p>
+                    <div className="flex flex-wrap gap-2">
+                      {Object.entries(endings).map(([reason, count]: [string, any]) => (
+                        <span key={reason} className="bg-muted/50 rounded-lg px-3 py-1.5 text-xs font-semibold">
+                          {reason}: <span className="text-primary">{count}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </>
+        );
+      })()}
     </div>
   );
 }

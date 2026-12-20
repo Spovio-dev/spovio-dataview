@@ -229,6 +229,33 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
           </div>
         </div>
       </motion.div>
+
+      {/* Speed P98 (enriched) */}
+      {(() => {
+        const playerId = player.playerId || `J${player.id}`;
+        const enriched = analyticsData?.enriched?.[playerId];
+        const sp = enriched?.speed_p98;
+        if (!sp || sp.speed_p98_kmh === 0) return null;
+        return (
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
+            className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-5 shadow-sm">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground mb-3">
+              Vitesse Avancée (P98)
+            </h3>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-primary/10 rounded-xl p-3 text-center">
+                <p className="text-xl font-extrabold text-primary">{sp.speed_p98_kmh} km/h</p>
+                <p className="text-[10px] text-muted-foreground font-semibold uppercase">Vitesse P98</p>
+                <p className="text-[9px] text-muted-foreground">Plus fiable que le max</p>
+              </div>
+              <div className="bg-orange-500/10 rounded-xl p-3 text-center">
+                <p className="text-xl font-extrabold text-orange-500">{sp.sprints_gt_5ms}</p>
+                <p className="text-[10px] text-muted-foreground font-semibold uppercase">Sprints &gt;18 km/h</p>
+              </div>
+            </div>
+          </motion.div>
+        );
+      })()}
     </div>
   );
 }

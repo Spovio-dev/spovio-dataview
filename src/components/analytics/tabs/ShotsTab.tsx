@@ -1416,7 +1416,114 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
       )}
 
 
-      {/* Match Highlights hidden — video analysis data not available in CSV */}
+      {/* Enriched metrics (from optional CSVs) */}
+      {(() => {
+        const enriched = analyticsData?.enriched?.[playerId];
+        if (!enriched) return null;
+        const fhbh = enriched.forehand_backhand;
+        const power = enriched.power_ratio;
+        const contact = enriched.contact_quality;
+        const targeting = enriched.targeting;
+        const teamRepeat = enriched.team_repeat;
+        const hasAny = (fhbh?.forehand_pct > 0) || (power?.avg_ratio > 0) || (contact?.total_analyzed > 0) || (targeting?.targets_pct && Object.keys(targeting.targets_pct).length > 0);
+        if (!hasAny) return null;
+        return (
+          <>
+            {/* Forehand vs Backhand + Power Ratio */}
+            {(fhbh?.forehand_pct > 0 || power?.avg_ratio > 0) && (
+              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
+                className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-2">
+                  <Zap className="w-4 h-4 text-primary" />
+                  Analyse Avancée des Frappes
+                </h3>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {fhbh?.forehand_pct > 0 && (
+                    <>
+                      <div className="bg-primary/10 rounded-xl p-3 text-center">
+                        <p className="text-xl font-extrabold text-primary">{fhbh.forehand_pct}%</p>
+                        <p className="text-[10px] text-muted-foreground font-semibold uppercase">Coup droit</p>
+                      </div>
+                      <div className="bg-purple-500/10 rounded-xl p-3 text-center">
+                        <p className="text-xl font-extrabold text-purple-500">{fhbh.backhand_pct}%</p>
+                        <p className="text-[10px] text-muted-foreground font-semibold uppercase">Revers</p>
+                      </div>
+                    </>
+                  )}
+                  {power?.avg_ratio > 0 && (
+                    <>
+                      <div className="bg-orange-500/10 rounded-xl p-3 text-center">
+                        <p className="text-xl font-extrabold text-orange-500">×{power.avg_ratio}</p>
+                        <p className="text-[10px] text-muted-foreground font-semibold uppercase">Ratio puissance moy.</p>
+                      </div>
+                      <div className="bg-emerald-500/10 rounded-xl p-3 text-center">
+                        <p className="text-xl font-extrabold text-emerald-500">{power.accelerating_pct}%</p>
+                        <p className="text-[10px] text-muted-foreground font-semibold uppercase">Frappes accélérées</p>
+                      </div>
+                    </>
+                  )}
+                </div>
+                {fhbh?.hand && (
+                  <div className="flex items-center justify-between bg-muted/30 rounded-xl px-4 py-2.5">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase">Main dominante</span>
+                    <span className="text-sm font-extrabold text-foreground">{fhbh.hand === 'R' ? 'Droitier' : 'Gaucher'}</span>
+                  </div>
+                )}
+              </motion.div>
+            )}
+
+            {/* Contact Quality + Team Repeat */}
+            {(contact?.total_analyzed > 0 || teamRepeat?.count > 0) && (
+              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}
+                className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-cyan-500" />
+                  Qualité de Contact
+                </h3>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                  {contact?.total_analyzed > 0 && (
+                    <>
+                      <div className="bg-cyan-500/10 rounded-xl p-3 text-center">
+                        <p className="text-xl font-extrabold text-cyan-500">{contact.clean_hit_pct}%</p>
+                        <p className="text-[10px] text-muted-foreground font-semibold uppercase">Frappes propres</p>
+                      </div>
+                      <div className="bg-primary/10 rounded-xl p-3 text-center">
+                        <p className="text-xl font-extrabold text-primary">{(contact.avg_distance_m * 100).toFixed(1)} cm</p>
+                        <p className="text-[10px] text-muted-foreground font-semibold uppercase">Distance moy. balle-poignet</p>
+                      </div>
+                    </>
+                  )}
+                  {teamRepeat?.count > 0 && (
+                    <div className="bg-amber-500/10 rounded-xl p-3 text-center">
+                      <p className="text-xl font-extrabold text-amber-500">{teamRepeat.count}</p>
+                      <p className="text-[10px] text-muted-foreground font-semibold uppercase">Interceptions partenaire</p>
+                    </div>
+                  )}
+                </div>
+              </motion.div>
+            )}
+
+            {/* Targeting */}
+            {targeting?.targets_pct && Object.keys(targeting.targets_pct).length > 0 && (
+              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}
+                className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
+                <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-2">
+                  <Target className="w-4 h-4 text-orange-500" />
+                  Ciblage Adversaire
+                </h3>
+                <div className="grid grid-cols-2 gap-3">
+                  {Object.entries(targeting.targets_pct).map(([opp, pct]: [string, any]) => (
+                    <div key={opp} className="bg-orange-500/10 rounded-xl p-3 text-center">
+                      <p className="text-xl font-extrabold text-orange-500">{pct}%</p>
+                      <p className="text-[10px] text-muted-foreground font-semibold uppercase">Vers Player {opp.replace('J', '')}</p>
+                    </div>
+                  ))}
+                </div>
+              </motion.div>
+            )}
+          </>
+        );
+      })()}
     </div>
   );
 }

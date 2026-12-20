@@ -116,34 +116,64 @@ def _y_to_zone(y: float, team: str) -> float:
 # ===================================================================
 
 def load_csvs(data_dir: str) -> dict[str, pd.DataFrame]:
-    """Load all 6 CSVs from *data_dir*, return as dict of DataFrames."""
+    """Load CSVs from *data_dir* (flat or with subdirectories)."""
     import os
+    import re
 
     mapping = {
-        "players_heatmap_cells": None,  # match longer key first
+        "players_heatmap_cells": None,
         "players_frames": None,
         "hits_events": None,
         "ball3d_xyz": None,
         "all_events": None,
         "rallies_selected": None,
+        # New enriched CSVs (optional — may not exist for every match)
+        "hits_rich": None,
+        "net_passes": None,
+        "player_hand": None,
+        "players_stats": None,
+        "serves_selected": None,
     }
 
-    for fname in sorted(os.listdir(data_dir)):
-        if not fname.endswith(".csv"):
-            continue
-        # Normalize: lowercase, strip spaces/parens; strip trailing digits before .csv
-        low = fname.lower().replace(" ", "").replace("(", "").replace(")", "")
-        # Remove only trailing digits+dots right before .csv (e.g. "ball3d_xyz7.csv" → keep "ball3d_xyz")
-        import re
-        low = re.sub(r'[\d]+\.csv$', '.csv', low)
+    # Collect all CSVs (flat + one level of subdirectories)
+    csv_files: list[tuple[str, str]] = []  # (full_path, normalized_name)
+    for root, _dirs, files in os.walk(data_dir):
+        for fname in sorted(files):
+            if not fname.endswith(".csv"):
+                continue
+            low = fname.lower().replace(" ", "").replace("(", "").replace(")", "")
+            low = re.sub(r'[\d]+\.csv$', '.csv', low)
+            csv_files.append((os.path.join(root, fname), low))
 
+    # Match keys to files — order matters: specific keys first
+    # hits_rich must NOT match hits_events or hit_candidates
+    for fpath, low in csv_files:
         for key in mapping:
             if mapping[key] is not None:
                 continue
-            # All underscore-separated parts of the key must appear in the filename
+            if key == "hits_rich":
+                if "hits" in low and "events" not in low and "candidates" not in low and "audio" not in low:
+                    mapping[key] = pd.read_csv(fpath)
+                continue
+            if key == "net_passes":
+                if "net" in low and "pass" in low:
+                    mapping[key] = pd.read_csv(fpath)
+                continue
+            if key == "player_hand":
+                if "player" in low and "hand" in low:
+                    mapping[key] = pd.read_csv(fpath)
+                continue
+            if key == "players_stats":
+                if "players" in low and "stats" in low:
+                    mapping[key] = pd.read_csv(fpath)
+                continue
+            if key == "serves_selected":
+                if "serves" in low and "selected" in low:
+                    mapping[key] = pd.read_csv(fpath)
+                continue
             parts = key.split("_")
             if all(p in low for p in parts):
-                mapping[key] = pd.read_csv(os.path.join(data_dir, fname))
+                mapping[key] = pd.read_csv(fpath)
                 break
 
     return mapping
@@ -1578,6 +1608,186 @@ def compute_team_coordination(
 
 
 # ===================================================================
+# ENRICHED metrics (from optional CSVs)
+# ===================================================================
+
+def compute_enriched(
+    hits_rich: pd.DataFrame | None,
+    net_passes: pd.DataFrame | None,
+    player_hand: pd.DataFrame | None,
+    players_stats: pd.DataFrame | None,
+    serves_selected: pd.DataFrame | None,
+    rallies: pd.DataFrame | None,
+    hits: pd.DataFrame,
+    player: str,
+) -> dict:
+    """Compute all 10 enriched metrics from optional CSVs."""
+    result: dict[str, Any] = {}
+    slot = PLAYER_SLOT[player]  # 1-4
+
+    # ---- 1. Forehand vs Backhand % ----
+    fh_bh = {"forehand_pct": 0, "backhand_pct": 0, "hand": ""}
+    if hits_rich is not None and player_hand is not None:
+        hand_row = player_hand[player_hand["player"].astype(str) == str(slot)]
+        if hand_row.empty:
+            hand_row = player_hand[player_hand["player"].astype(str) == player]
+        dominant = str(hand_row.iloc[0]["hand"]).upper() if not hand_row.empty else ""
+        fh_bh["hand"] = dominant
+        ph = hits_rich[
+            (hits_rich["player"].astype(str) == str(slot))
+            & (hits_rich["kind"] == "hit")
+        ]
+        if not ph.empty and "swing_hand" in ph.columns and dominant:
+            swings = ph["swing_hand"].dropna()
+            total = len(swings)
+            if total > 0:
+                forehand = len(swings[swings.str.upper() == dominant])
+                fh_bh["forehand_pct"] = round(forehand / total * 100, 1)
+                fh_bh["backhand_pct"] = round((total - forehand) / total * 100, 1)
+    result["forehand_backhand"] = fh_bh
+
+    # ---- 2. Power ratio (speed_after / speed_before) ----
+    power = {"avg_ratio": 0, "max_ratio": 0, "accelerating_pct": 0}
+    if hits_rich is not None:
+        ph = hits_rich[
+            (hits_rich["player"].astype(str) == str(slot))
+            & (hits_rich["kind"] == "hit")
+        ].copy()
+        if not ph.empty and "speed_before" in ph.columns and "speed_after" in ph.columns:
+            sb = pd.to_numeric(ph["speed_before"], errors="coerce")
+            sa = pd.to_numeric(ph["speed_after"], errors="coerce")
+            valid = (sb > 0.5) & sa.notna()
+            if valid.any():
+                ratios = (sa[valid] / sb[valid]).values
+                power["avg_ratio"] = round(float(np.mean(ratios)), 2)
+                power["max_ratio"] = round(float(np.max(ratios)), 2)
+                power["accelerating_pct"] = round(float(np.sum(ratios > 1.0)) / len(ratios) * 100, 1)
+    result["power_ratio"] = power
+
+    # ---- 3. Targeting (who targets whom) ----
+    targeting: dict[str, Any] = {"targets": {}, "targeted_by": {}}
+    if net_passes is not None and not net_passes.empty:
+        team = PLAYER_TEAM[player]
+        opp_players = TEAM_PLAYERS["B" if team == "A" else "A"]
+        sent = net_passes[net_passes["sender"].astype(str) == str(slot)]
+        for opp in opp_players:
+            opp_slot = PLAYER_SLOT[opp]
+            to_opp = len(sent[sent["receiver"].astype(str) == str(opp_slot)])
+            targeting["targets"][opp] = to_opp
+        received = net_passes[net_passes["receiver"].astype(str) == str(slot)]
+        for opp in opp_players:
+            opp_slot = PLAYER_SLOT[opp]
+            from_opp = len(received[received["sender"].astype(str) == str(opp_slot)])
+            targeting["targeted_by"][opp] = from_opp
+        total_sent = len(sent)
+        if total_sent > 0:
+            targeting["targets_pct"] = {
+                k: round(v / total_sent * 100, 1)
+                for k, v in targeting["targets"].items()
+            }
+    result["targeting"] = targeting
+
+    # ---- 4. Rally end reasons ----
+    rally_endings: dict[str, int] = {}
+    if rallies is not None and "end_reason" in rallies.columns:
+        counts = rallies["end_reason"].value_counts().to_dict()
+        rally_endings = {str(k): int(v) for k, v in counts.items()}
+    result["rally_endings"] = rally_endings
+
+    # ---- 5. Warm-up filter (count match vs warm-up serves) ----
+    warmup = {"warmup_serves": 0, "match_serves": 0}
+    if serves_selected is not None and "phase" in serves_selected.columns:
+        srv = serves_selected[serves_selected["serve_player"].astype(str) == str(slot)]
+        if srv.empty:
+            srv = serves_selected[serves_selected["serve_player"].astype(str) == player]
+        warmup["warmup_serves"] = int((srv["phase"] == "warm-up").sum())
+        warmup["match_serves"] = int((srv["phase"] != "warm-up").sum())
+    result["warmup_filter"] = warmup
+
+    # ---- 6. Side performance (deuce vs advantage) ----
+    side_perf = {"deuce_rallies": 0, "advantage_rallies": 0}
+    if rallies is not None and "side" in rallies.columns:
+        side_perf["deuce_rallies"] = 0
+        side_perf["advantage_rallies"] = 0
+        team = PLAYER_TEAM[player]
+        team_rallies = rallies[rallies["server"].isin(TEAM_PLAYERS[team])]
+        if not team_rallies.empty:
+            side_counts = team_rallies["side"].value_counts().to_dict()
+            side_perf["deuce_rallies"] = int(side_counts.get("right", 0))
+            side_perf["advantage_rallies"] = int(side_counts.get("left", 0))
+        opp_team = "B" if team == "A" else "A"
+        opp_rallies = rallies[rallies["server"].isin(TEAM_PLAYERS[opp_team])]
+        # Receiving side analysis
+        side_perf["receiving_deuce"] = 0
+        side_perf["receiving_advantage"] = 0
+        if not opp_rallies.empty:
+            rcv_sides = opp_rallies["side"].value_counts().to_dict()
+            side_perf["receiving_deuce"] = int(rcv_sides.get("right", 0))
+            side_perf["receiving_advantage"] = int(rcv_sides.get("left", 0))
+    result["side_performance"] = side_perf
+
+    # ---- 7. Contact quality (ball_wrist distance) ----
+    contact = {"avg_distance_m": 0, "clean_hit_pct": 0, "total_analyzed": 0}
+    if hits_rich is not None and "ball_wrist" in hits_rich.columns:
+        ph = hits_rich[
+            (hits_rich["player"].astype(str) == str(slot))
+            & (hits_rich["kind"] == "hit")
+        ]
+        bw = pd.to_numeric(ph["ball_wrist"], errors="coerce").dropna()
+        if len(bw) > 0:
+            contact["avg_distance_m"] = round(float(bw.mean()), 3)
+            contact["clean_hit_pct"] = round(float((bw < 0.5).sum()) / len(bw) * 100, 1)
+            contact["total_analyzed"] = int(len(bw))
+    result["contact_quality"] = contact
+
+    # ---- 8. Rally length (exchanges per rally) ----
+    rally_length = {"avg_exchanges": 0, "max_exchanges": 0, "short_pct": 0, "long_pct": 0}
+    if net_passes is not None and not net_passes.empty:
+        if "n" in net_passes.columns:
+            # n resets per rally — count max n per rally group
+            # Group by looking for n resets (n goes 1,2,3... then back to 1)
+            exchanges = net_passes.groupby(
+                (net_passes["n"] == 1).cumsum()
+            )["n"].max()
+        else:
+            exchanges = pd.Series([len(net_passes)])
+        if len(exchanges) > 0:
+            rally_length["avg_exchanges"] = round(float(exchanges.mean()), 1)
+            rally_length["max_exchanges"] = int(exchanges.max())
+            rally_length["short_pct"] = round(float((exchanges <= 3).sum()) / len(exchanges) * 100, 1)
+            rally_length["long_pct"] = round(float((exchanges > 6).sum()) / len(exchanges) * 100, 1)
+    result["rally_length"] = rally_length
+
+    # ---- 9. Team repeat (double touches) ----
+    team_repeat = {"count": 0, "pct": 0}
+    if hits_rich is not None and "team_repeat" in hits_rich.columns:
+        ph = hits_rich[
+            (hits_rich["player"].astype(str) == str(slot))
+            & (hits_rich["kind"] == "hit")
+        ]
+        tr = ph["team_repeat"].fillna(False)
+        total = len(ph)
+        if total > 0:
+            repeats = int(tr.astype(bool).sum())
+            team_repeat["count"] = repeats
+            team_repeat["pct"] = round(repeats / total * 100, 1)
+    result["team_repeat"] = team_repeat
+
+    # ---- 10. Speed P98 (from pre-computed stats) ----
+    speed_p98 = {"speed_p98_kmh": 0, "sprints_gt_5ms": 0}
+    if players_stats is not None and not players_stats.empty:
+        row = players_stats[players_stats["player"].astype(str) == player]
+        if row.empty:
+            row = players_stats[players_stats["player"].astype(str) == str(slot)]
+        if not row.empty:
+            speed_p98["speed_p98_kmh"] = round(float(row.iloc[0].get("speed_p98_kmh", 0)), 1)
+            speed_p98["sprints_gt_5ms"] = int(row.iloc[0].get("sprints_gt_5ms", 0))
+    result["speed_p98"] = speed_p98
+
+    return result
+
+
+# ===================================================================
 # SUMMARY metrics
 # ===================================================================
 
@@ -1693,6 +1903,12 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
     events = csvs.get("all_events")
     rallies = csvs.get("rallies_selected")
     heatmap = csvs.get("players_heatmap_cells")
+    # Optional enriched CSVs
+    hits_rich = csvs.get("hits_rich")
+    net_passes = csvs.get("net_passes")
+    player_hand = csvs.get("player_hand")
+    players_stats = csvs.get("players_stats")
+    serves_selected = csvs.get("serves_selected")
 
     if pf is None or hits is None:
         raise ValueError("players_frames and hits_events CSVs are required")
@@ -1726,6 +1942,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
     summary_data = {}
     contribution_data = {}
     serve_returns_data = {}
+    enriched_data = {}
     player_cards = []
 
     for p in players:
@@ -1735,8 +1952,13 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
         contrib = compute_contribution(rallies, hits, p)
         serve_ret = compute_serve_returns(rallies, hits, p, pf)
         cross = compute_cross_csv(pf, hits, rallies, ball, p)
+        enriched = compute_enriched(
+            hits_rich, net_passes, player_hand, players_stats,
+            serves_selected, rallies, hits, p,
+        )
         summ = compute_summary(pos, intens, sh, serve_ret, p)
 
+        enriched_data[p] = enriched
         position_data[p] = {
             "timeline": pos["timeline"],
             "surface_pct": pos["surface_pct"],
@@ -1824,6 +2046,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "serve_returns": serve_returns_data,
             "team": team_data,
             "summary": summary_data,
+            "enriched": enriched_data,
         },
         "players": player_cards,
     }

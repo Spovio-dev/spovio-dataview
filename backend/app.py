@@ -66,6 +66,11 @@ CSV_NAMES = [
     "all_events",
     "rallies_selected",
     "players_heatmap_cells",
+    "hits_rich",
+    "net_passes",
+    "player_hand",
+    "players_stats",
+    "serves_selected",
 ]
 
 

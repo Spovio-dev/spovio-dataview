@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Upload, FileSpreadsheet, CheckCircle2, AlertCircle, Loader2, Trash2, ArrowRight, History, BarChart3, FolderOpen, RefreshCw } from 'lucide-react';
@@ -17,6 +17,11 @@ const EXPECTED_CSV = [
   { name: 'all_events', description: 'Tous les evenements du match', required: false },
   { name: 'rallies_selected', description: 'Rallies segmentes (debut, fin, duree)', required: false },
   { name: 'players_heatmap_cells', description: 'Cellules heatmap pre-calculees', required: false },
+  { name: 'hits_rich', description: 'Frappes enrichies (swing, speed, contact)', required: false },
+  { name: 'net_passes', description: 'Passages de filet (sender, receiver)', required: false },
+  { name: 'player_hand', description: 'Main dominante par joueur', required: false },
+  { name: 'players_stats', description: 'Stats joueurs (vitesse P98, sprints)', required: false },
+  { name: 'serves_selected', description: 'Services selectionnes (phase, cote)', required: false },
 ];
 
 interface UploadedFile {
@@ -28,12 +33,13 @@ interface UploadedFile {
 export default function CsvUpload() {
   const navigate = useNavigate();
   const [files, setFiles] = useState<UploadedFile[]>([]);
-  const [matchId, setMatchId] = useState('demo-match');
+  const [matchId, setMatchId] = useState('');
   const [uploading, setUploading] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [matches, setMatches] = useState<MatchEntry[]>([]);
   const [loadingMatches, setLoadingMatches] = useState(false);
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
   const fetchMatches = async () => {
     setLoadingMatches(true);
@@ -41,7 +47,7 @@ export default function CsvUpload() {
       const res = await axios.get('/api/matches');
       setMatches(res.data.matches || []);
     } catch {
-      // silent — history is non-critical
+      // silent
     } finally {
       setLoadingMatches(false);
     }
@@ -50,30 +56,47 @@ export default function CsvUpload() {
   useEffect(() => { fetchMatches(); }, []);
 
   const matchFile = (filename: string): { csvName: string; status: 'matched' | 'unknown' } => {
-    const lower = filename.toLowerCase();
+    const lower = filename.toLowerCase().replace(/[\d]+\.csv$/, '.csv');
     for (const csv of EXPECTED_CSV) {
-      if (lower.includes(csv.name)) {
+      if (csv.name === 'hits_rich') {
+        if (lower.includes('hits') && !lower.includes('events') && !lower.includes('candidates') && !lower.includes('audio')) {
+          return { csvName: csv.name, status: 'matched' };
+        }
+        continue;
+      }
+      if (csv.name === 'net_passes') {
+        if (lower.includes('net') && lower.includes('pass')) {
+          return { csvName: csv.name, status: 'matched' };
+        }
+        continue;
+      }
+      if (csv.name === 'player_hand') {
+        if (lower.includes('player') && lower.includes('hand')) {
+          return { csvName: csv.name, status: 'matched' };
+        }
+        continue;
+      }
+      if (csv.name === 'players_stats') {
+        if (lower.includes('players') && lower.includes('stats')) {
+          return { csvName: csv.name, status: 'matched' };
+        }
+        continue;
+      }
+      if (csv.name === 'serves_selected') {
+        if (lower.includes('serves') && lower.includes('selected')) {
+          return { csvName: csv.name, status: 'matched' };
+        }
+        continue;
+      }
+      const parts = csv.name.split('_');
+      if (parts.every(p => lower.includes(p))) {
         return { csvName: csv.name, status: 'matched' };
       }
     }
-    return { csvName: filename, status: 'unknown' };
+    return { csvName: filename.replace(/\.csv$/i, ''), status: 'unknown' };
   };
 
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    const dropped = Array.from(e.dataTransfer.files).filter(f => f.name.endsWith('.csv'));
-    addFiles(dropped);
-  }, []);
-
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      const selected = Array.from(e.target.files).filter(f => f.name.endsWith('.csv'));
-      addFiles(selected);
-      e.target.value = '';
-    }
-  };
-
-  const addFiles = (newFiles: File[]) => {
+  const addFiles = useCallback((newFiles: File[]) => {
     setError(null);
     setResult(null);
     const mapped = newFiles.map(f => {
@@ -85,11 +108,39 @@ export default function CsvUpload() {
       const unique = mapped.filter(f => !existing.has(f.csvName));
       return [...prev, ...unique];
     });
+  }, []);
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    const dropped = Array.from(e.dataTransfer.files).filter(f => f.name.endsWith('.csv'));
+    addFiles(dropped);
+  }, [addFiles]);
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      const selected = Array.from(e.target.files).filter(f => f.name.endsWith('.csv'));
+      addFiles(selected);
+      e.target.value = '';
+    }
+  };
+
+  const handleFolderSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) {
+      const selected = Array.from(e.target.files).filter(f => f.name.endsWith('.csv'));
+      addFiles(selected);
+      e.target.value = '';
+    }
   };
 
   const removeFile = (index: number) => {
     setFiles(prev => prev.filter((_, i) => i !== index));
     setResult(null);
+  };
+
+  const clearAll = () => {
+    setFiles([]);
+    setResult(null);
+    setError(null);
   };
 
   const handleUpload = async () => {
@@ -98,8 +149,10 @@ export default function CsvUpload() {
     setError(null);
     setResult(null);
 
+    const id = matchId.trim() || `match-${Date.now()}`;
+
     const formData = new FormData();
-    formData.append('match_id', matchId);
+    formData.append('match_id', id);
     files.forEach(f => {
       formData.append(f.csvName, f.file);
     });
@@ -123,7 +176,7 @@ export default function CsvUpload() {
   );
 
   return (
-    <div className="min-h-screen bg-background text-foreground pt-24 pb-12">
+    <div className="min-h-screen bg-background text-foreground py-12">
       <div className="max-w-3xl mx-auto px-4 sm:px-6">
         {/* Header */}
         <motion.div
@@ -132,7 +185,7 @@ export default function CsvUpload() {
           className="text-center mb-8"
         >
           <h1 className="text-3xl font-extrabold tracking-tight mb-2">
-            CSV Upload & Test
+            Spovio DataView
           </h1>
           <p className="text-muted-foreground">
             Importez vos fichiers CSV pour generer les analytics du match
@@ -141,13 +194,13 @@ export default function CsvUpload() {
 
         {/* Match ID */}
         <div className="mb-6">
-          <label className="block text-sm font-semibold mb-2">Match ID</label>
+          <label className="block text-sm font-semibold mb-2">Match ID (optionnel)</label>
           <input
             type="text"
             value={matchId}
             onChange={e => setMatchId(e.target.value)}
             className="w-full px-4 py-2.5 rounded-xl bg-card border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
-            placeholder="demo-match"
+            placeholder="auto-genere si vide"
           />
         </div>
 
@@ -174,10 +227,11 @@ export default function CsvUpload() {
                     <FileSpreadsheet className="w-4 h-4 shrink-0" />
                   )}
                   <div className="min-w-0">
-                    <span className="font-mono text-xs">{csv.name}.csv</span>
+                    <span className="font-mono text-xs">{csv.name}</span>
                     {csv.required && !isUploaded && (
                       <span className="ml-1 text-[10px] text-orange-500 font-bold">REQUIS</span>
                     )}
+                    <p className="text-[10px] text-muted-foreground/70 leading-tight">{csv.description}</p>
                   </div>
                 </div>
               );
@@ -189,7 +243,7 @@ export default function CsvUpload() {
         <div
           onDrop={handleDrop}
           onDragOver={e => e.preventDefault()}
-          className="mb-6 border-2 border-dashed border-primary/30 rounded-2xl p-8 text-center hover:border-primary/60 transition-colors bg-primary/5 cursor-pointer"
+          className="mb-4 border-2 border-dashed border-primary/30 rounded-2xl p-8 text-center hover:border-primary/60 transition-colors bg-primary/5 cursor-pointer"
           onClick={() => document.getElementById('csv-input')?.click()}
         >
           <Upload className="w-10 h-10 mx-auto mb-3 text-primary/60" />
@@ -197,7 +251,7 @@ export default function CsvUpload() {
             Glissez vos fichiers CSV ici
           </p>
           <p className="text-xs text-muted-foreground">
-            ou cliquez pour selectionner
+            ou cliquez pour selectionner des fichiers
           </p>
           <input
             id="csv-input"
@@ -206,6 +260,24 @@ export default function CsvUpload() {
             accept=".csv"
             className="hidden"
             onChange={handleFileSelect}
+          />
+        </div>
+
+        {/* Folder upload button */}
+        <div className="mb-6 text-center">
+          <button
+            onClick={() => folderInputRef.current?.click()}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-card border border-border text-sm font-medium hover:bg-accent transition-colors"
+          >
+            <FolderOpen className="w-4 h-4" />
+            Importer un dossier complet
+          </button>
+          <input
+            ref={folderInputRef}
+            type="file"
+            className="hidden"
+            onChange={handleFolderSelect}
+            {...{ webkitdirectory: '', directory: '', multiple: true } as any}
           />
         </div>
 
@@ -218,9 +290,17 @@ export default function CsvUpload() {
               exit={{ opacity: 0, height: 0 }}
               className="mb-6 space-y-2"
             >
-              <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground mb-2">
-                {files.length} fichier{files.length > 1 ? 's' : ''} ({matchedCount} reconnu{matchedCount > 1 ? 's' : ''})
-              </h3>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+                  {files.length} fichier{files.length > 1 ? 's' : ''} ({matchedCount} reconnu{matchedCount > 1 ? 's' : ''})
+                </h3>
+                <button
+                  onClick={clearAll}
+                  className="text-xs text-muted-foreground hover:text-destructive transition-colors"
+                >
+                  Tout effacer
+                </button>
+              </div>
               {files.map((f, i) => (
                 <motion.div
                   key={f.csvName + i}
@@ -284,6 +364,12 @@ export default function CsvUpload() {
             )}
           </button>
         </div>
+
+        {!requiredMatched && files.length > 0 && (
+          <p className="mt-2 text-xs text-orange-500 text-center">
+            Les fichiers requis (players_frames, hits_events) doivent etre presents
+          </p>
+        )}
 
         {/* Error */}
         {error && (
