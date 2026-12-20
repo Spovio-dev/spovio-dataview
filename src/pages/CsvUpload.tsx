@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Upload, FileSpreadsheet, CheckCircle2, AlertCircle, Loader2, Trash2, ArrowRight, History, BarChart3, FolderOpen, RefreshCw } from 'lucide-react';
 import axios from 'axios';
+import { ParticleBurst } from '@/components/ParticleBurst';
 
 interface MatchEntry {
   match_id: string;
@@ -40,6 +41,7 @@ export default function CsvUpload() {
   const [matches, setMatches] = useState<MatchEntry[]>([]);
   const [loadingMatches, setLoadingMatches] = useState(false);
   const folderInputRef = useRef<HTMLInputElement>(null);
+  const [showBurst, setShowBurst] = useState(false);
 
   const fetchMatches = async () => {
     setLoadingMatches(true);
@@ -162,6 +164,8 @@ export default function CsvUpload() {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
       setResult(res.data);
+      setShowBurst(true);
+      setTimeout(() => setShowBurst(false), 1500);
       fetchMatches();
     } catch (err: any) {
       setError(err.response?.data?.error || err.message || 'Upload failed');
@@ -177,6 +181,7 @@ export default function CsvUpload() {
 
   return (
     <div className="min-h-screen bg-background text-foreground py-12">
+      <ParticleBurst trigger={showBurst} />
       <div className="max-w-3xl mx-auto px-4 sm:px-6">
         {/* Header */}
         <motion.div

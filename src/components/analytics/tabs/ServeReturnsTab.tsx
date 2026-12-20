@@ -90,11 +90,11 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.05 }}
-        className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5"
+        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
       >
         <div className="flex items-center gap-2 mb-4">
           <Shield className="w-4 h-4 text-primary" />
-          <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
             1er / 2ème Service
           </h3>
         </div>
@@ -143,11 +143,11 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
-        className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5"
+        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
       >
         <div className="flex items-center gap-2 mb-4">
           <Target className="w-4 h-4 text-primary" />
-          <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
             Direction du Service
           </h3>
         </div>
@@ -178,11 +178,11 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
-        className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5"
+        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
       >
         <div className="flex items-center gap-2 mb-4">
           <RotateCw className="w-4 h-4 text-primary" />
-          <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
             Retours de Service
           </h3>
         </div>
@@ -190,7 +190,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
           <span className="text-xs font-semibold text-muted-foreground uppercase">Erreurs au retour</span>
           <span className="text-lg font-extrabold text-rose-500">{returnErrorsPct}%</span>
         </div>
-        <h4 className="text-xs font-bold text-muted-foreground uppercase mb-3">Type de retour</h4>
+        <h4 className="text-xs font-bold text-muted-foreground uppercase mb-3" style={{ fontFamily: 'Montserrat, sans-serif' }}>Type de retour</h4>
         <div className="h-36">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={returnData} layout="vertical" barSize={20}>
@@ -217,11 +217,11 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.25 }}
-          className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5"
+          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
         >
           <div className="flex items-center gap-2 mb-4">
             <ArrowUpRight className="w-4 h-4 text-emerald-500" />
-            <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+            <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
               Service +1 (après le service)
             </h3>
           </div>
@@ -253,8 +253,8 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
             {/* Warmup filter + Side performance */}
             {(warmup?.match_serves > 0 || side?.deuce_rallies > 0) && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
-                className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5 space-y-4">
-                <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-2">
+                className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg space-y-4">
+                <h3 className="font-bold tracking-wide flex items-center gap-2" style={{ fontFamily: 'Montserrat, sans-serif' }}>
                   <Timer className="w-4 h-4 text-primary" />
                   Phases & Côtés
                 </h3>
@@ -290,8 +290,8 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
             {/* Rally endings + Rally length */}
             {(Object.keys(endings || {}).length > 0 || rallyLen?.avg_exchanges > 0) && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}
-                className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5 space-y-4">
-                <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-2">
+                className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg space-y-4">
+                <h3 className="font-bold tracking-wide flex items-center gap-2" style={{ fontFamily: 'Montserrat, sans-serif' }}>
                   <BarChart3 className="w-4 h-4 text-cyan-500" />
                   Structure des Rallies
                 </h3>

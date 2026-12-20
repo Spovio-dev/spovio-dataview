@@ -239,7 +239,7 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
         return (
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
             className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-5 shadow-sm">
-            <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground mb-3">
+            <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground mb-3" style={{ fontFamily: 'Montserrat, sans-serif' }}>
               Vitesse Avancée (P98)
             </h3>
             <div className="grid grid-cols-2 gap-3">

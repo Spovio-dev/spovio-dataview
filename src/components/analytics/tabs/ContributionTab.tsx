@@ -85,11 +85,11 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
-        className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5"
+        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
       >
         <div className="flex items-center gap-2 mb-4">
           <Target className="w-4 h-4 text-emerald-500" />
-          <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
             Comment vous gagnez les points
           </h3>
         </div>
@@ -118,11 +118,11 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
-        className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5"
+        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
       >
         <div className="flex items-center gap-2 mb-4">
           <AlertTriangle className="w-4 h-4 text-rose-500" />
-          <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
             Comment vous perdez les points
           </h3>
         </div>
@@ -152,11 +152,11 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.25 }}
-          className="bg-card/80 backdrop-blur-md border border-border/80 rounded-2xl p-5"
+          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
         >
           <div className="flex items-center gap-2 mb-4">
             <Zap className="w-4 h-4 text-primary" />
-            <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
+            <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
               Montées au Filet
             </h3>
           </div>

@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Users, Ruler, BarChart2, Sparkles, User, CheckCircle2, ArrowLeftRight, ArrowUpDown, Target } from 'lucide-react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
+import { Users, Ruler, BarChart2, Sparkles, User, ArrowLeftRight, ArrowUpDown, Target } from 'lucide-react';
+import { EmptyState } from '../EmptyState';
+import { RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Legend, Tooltip, LineChart, Line, XAxis, YAxis, CartesianGrid, ReferenceArea, ReferenceLine } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 
 interface TeamTabProps {
@@ -9,30 +10,66 @@ interface TeamTabProps {
   analyticsData?: any;
 }
 
+const RADAR_LABELS: Record<string, string> = {
+  service_control: 'Contrôle du service',
+  attack_power: 'Puissance en attaque',
+  aggressiveness: 'Agressivité des coups',
+  targeting: 'Espaces non couverts',
+  court_coverage: 'Couverture du terrain',
+  service_speed: 'Vitesse de service',
+};
+
+const RADAR_KEYS = Object.keys(RADAR_LABELS);
+
 export function TeamTab({ player, analyticsData }: TeamTabProps) {
-  const { syncScore, avgDistance, defPct, offPct, dData, zoneOptimal, zoneFar, zoneClose, effortYou, effortPartner, effortFrappes, effortDistance, effortSprints, adviceText, coordination } = useMemo(() => {
+  const radarData = useMemo(() => {
+    const radarAll = analyticsData?.radar;
+    if (!radarAll) return null;
+
+    const playerId = player.playerId || `J${player.id}`;
+    const teamKey = player.team || 'A';
+    const teamPlayers = teamKey === 'A' ? ['J1', 'J2'] : ['J3', 'J4'];
+    const partnerId = teamPlayers.find(p => p !== playerId) || teamPlayers[1];
+
+    const playerRadar = radarAll[playerId];
+    const partnerRadar = radarAll[partnerId];
+    if (!playerRadar) return null;
+
+    const allPlayers = ['J1', 'J2', 'J3', 'J4'];
+    const avg: Record<string, number> = {};
+    for (const key of RADAR_KEYS) {
+      let sum = 0;
+      let count = 0;
+      for (const p of allPlayers) {
+        if (radarAll[p]?.[key] != null) {
+          sum += radarAll[p][key];
+          count++;
+        }
+      }
+      avg[key] = count > 0 ? Math.round(sum / count) : 0;
+    }
+
+    return RADAR_KEYS.map(key => ({
+      metric: RADAR_LABELS[key],
+      player: playerRadar[key] ?? 0,
+      partner: partnerRadar?.[key] ?? 0,
+      average: avg[key],
+    }));
+  }, [player, analyticsData]);
+
+  const { effortYou, effortPartner, effortFrappes, effortDistance, effortSprints, adviceText, coordination, distanceTimeline, avgDistance } = useMemo(() => {
     const teamKey = player.team || 'A';
     const realTeam = analyticsData?.team?.[teamKey];
 
     if (realTeam) {
       const playerId = player.playerId || `J${player.id}`;
-      // Find the partner key
       const teamPlayers = teamKey === 'A' ? ['J1', 'J2'] : ['J3', 'J4'];
       const partnerId = teamPlayers.find(p => p !== playerId) || teamPlayers[1];
 
       const effortSplit = realTeam.effort_split || {};
       const effortDetails = realTeam.effort_details || {};
-      const zones = realTeam.zone_distribution || {};
 
       return {
-        syncScore: realTeam.sync_score ?? 70,
-        avgDistance: `${realTeam.avg_distance_m ?? 6.0} m`,
-        defPct: realTeam.formation_def_pct ?? 50,
-        offPct: realTeam.formation_off_pct ?? 50,
-        dData: (realTeam.distance_timeline || []).map((p: any) => ({ time: p.time, distance: p.distance })),
-        zoneOptimal: zones.optimal_5_7m ?? 78,
-        zoneFar: zones.too_far_7m ?? 15,
-        zoneClose: zones.too_close_5m ?? 7,
         effortYou: effortSplit[playerId] ?? 50,
         effortPartner: effortSplit[partnerId] ?? 50,
         effortFrappes: { you: effortDetails.frappes?.[playerId] ?? 50, partner: effortDetails.frappes?.[partnerId] ?? 50 },
@@ -40,178 +77,200 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
         effortSprints: { you: effortDetails.sprints?.[playerId] ?? 50, partner: effortDetails.sprints?.[partnerId] ?? 50 },
         adviceText: realTeam.advice || 'Bonne coordination ! Continuez à maintenir votre formation.',
         coordination: realTeam.coordination || null,
+        distanceTimeline: realTeam.distance_timeline || null,
+        avgDistance: realTeam.avg_distance_m ?? null,
       };
     }
 
-    // --- Mock fallback ---
-    const pId = player.id || 1;
-    const baseScore = player.performanceScore || 70;
-    const sScore = Math.min(96, Math.max(52, Math.round(baseScore * 0.95 + ((pId * 3) % 7))));
-    const aDist = (5.8 + ((pId * 4) % 9) * 0.15).toFixed(1);
-    const def = Math.round(55 + ((pId * 7) % 20));
-    const off = 100 - def;
-
-    const distTimeline = [
-      { time: "0'", distance: Number((6.0 + (pId * 0.3) % 1.2).toFixed(1)) },
-      { time: "15'", distance: Number((5.5 + (pId * 0.4) % 1.4).toFixed(1)) },
-      { time: "30'", distance: Number((7.2 + (pId * 0.5) % 1.8).toFixed(1)) },
-      { time: "45'", distance: Number((5.2 + (pId * 0.3) % 1.3).toFixed(1)) },
-      { time: "60'", distance: Number((6.4 + (pId * 0.4) % 1.5).toFixed(1)) },
-      { time: "75'", distance: Number((5.0 + (pId * 0.3) % 1.1).toFixed(1)) },
-    ];
-
     return {
-      syncScore: sScore,
-      avgDistance: `${aDist} m`,
-      defPct: def,
-      offPct: off,
-      dData: distTimeline,
-      zoneOptimal: 78,
-      zoneFar: 15,
-      zoneClose: 7,
-      effortYou: 58,
-      effortPartner: 42,
-      effortFrappes: { you: 58, partner: 42 },
-      effortDistance: { you: 62, partner: 38 },
-      effortSprints: { you: 55, partner: 45 },
-      adviceText: 'Montez ensemble au filet après un bon lob pour couvrir l\'espace central.',
+      effortYou: 50,
+      effortPartner: 50,
+      effortFrappes: { you: 50, partner: 50 },
+      effortDistance: { you: 50, partner: 50 },
+      effortSprints: { you: 50, partner: 50 },
+      adviceText: 'Données insuffisantes pour le conseil partenaire.',
       coordination: null,
+      distanceTimeline: null,
+      avgDistance: null,
     };
   }, [player, analyticsData]);
 
   return (
     <div className="space-y-6">
-      {/* Coordination Score */}
+      {/* Radar Chart — 6 Key Metrics */}
       <motion.div
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.5 }}
         className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
       >
-        <h3 className="font-bold mb-6 text-center tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-          COORDINATION AVEC PARTENAIRE
+        <h3 className="font-bold mb-2 text-center tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
+          6 MÉTRIQUES CLÉS
         </h3>
 
-        <div className="flex justify-center mb-6">
-          <div className="relative w-40 h-40">
-            <svg className="transform -rotate-90 w-40 h-40">
-              <circle
-                cx="80"
-                cy="80"
-                r="60"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="10"
-                className="text-muted/30"
-              />
-              <motion.circle
-                cx="80"
-                cy="80"
-                r="60"
-                fill="none"
-                stroke="#00D98B"
-                strokeWidth="10"
-                strokeLinecap="round"
-                strokeDasharray={2 * Math.PI * 60}
-                initial={{ strokeDashoffset: 2 * Math.PI * 60 }}
-                animate={{ strokeDashoffset: 2 * Math.PI * 60 - (syncScore / 100) * 2 * Math.PI * 60 }}
-                transition={{ duration: 2, ease: 'easeOut' }}
-              />
-            </svg>
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <motion.div
-                initial={{ opacity: 0, scale: 0 }}
-                animate={{ opacity: 1, scale: 1 }}
-                transition={{ delay: 0.5, duration: 0.5 }}
-                className="text-5xl font-bold text-[#00D98B]"
-                style={{ fontFamily: 'Bebas Neue, sans-serif' }}
-              >
-                {syncScore}
-              </motion.div>
-              <div className="text-sm text-muted-foreground">Score Sync / 100</div>
-            </div>
-          </div>
-        </div>
+        {radarData ? (
+          <>
+            <ResponsiveContainer width="100%" height={320}>
+              <RadarChart data={radarData} outerRadius="75%">
+                <PolarGrid stroke="#374151" strokeOpacity={0.3} />
+                <PolarAngleAxis
+                  dataKey="metric"
+                  tick={{ fontSize: 10, fill: '#9CA3AF' }}
+                  tickLine={false}
+                />
+                <PolarRadiusAxis
+                  angle={90}
+                  domain={[0, 100]}
+                  tick={{ fontSize: 9, fill: '#6B7280' }}
+                  tickCount={5}
+                  axisLine={false}
+                />
+                <Radar
+                  name="Vous"
+                  dataKey="player"
+                  stroke="#06B6D4"
+                  fill="#06B6D4"
+                  fillOpacity={0.2}
+                  strokeWidth={2}
+                  dot={{ r: 3, fill: '#06B6D4' }}
+                />
+                <Radar
+                  name="Coéquipier"
+                  dataKey="partner"
+                  stroke="#1E3A5F"
+                  fill="#1E3A5F"
+                  fillOpacity={0.1}
+                  strokeWidth={2}
+                  dot={{ r: 3, fill: '#1E3A5F' }}
+                />
+                <Radar
+                  name="Moyenne"
+                  dataKey="average"
+                  stroke="#9CA3AF"
+                  fill="none"
+                  strokeWidth={1}
+                  strokeDasharray="4 4"
+                  dot={false}
+                />
+                <Legend
+                  iconType="line"
+                  wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }}
+                />
+                <Tooltip
+                  contentStyle={{
+                    backgroundColor: 'hsl(var(--card))',
+                    border: '1px solid hsl(var(--border))',
+                    borderRadius: '12px',
+                    fontSize: '12px',
+                  }}
+                  formatter={(value: number) => `${value}`}
+                />
+              </RadarChart>
+            </ResponsiveContainer>
 
-        <div className="space-y-3 text-sm">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5">
-              <Ruler className="w-4 h-4 text-primary" />
-              <span>Distance moyenne :</span>
+            {/* Metric details as small badges */}
+            <div className="grid grid-cols-3 gap-2 mt-2">
+              {radarData.map(d => (
+                <div key={d.metric} className="text-center p-2 bg-muted/30 rounded-lg">
+                  <div className="text-xs text-muted-foreground leading-tight mb-1">{d.metric}</div>
+                  <div className="flex items-center justify-center gap-2 text-sm">
+                    <span className="font-bold text-cyan-500">{d.player}</span>
+                    <span className="text-muted-foreground">/</span>
+                    <span className="font-medium text-slate-600 dark:text-slate-400">{d.partner}</span>
+                  </div>
+                </div>
+              ))}
             </div>
-            <div className="flex items-center gap-2">
-              <span className="font-bold">{avgDistance}</span>
-              <span className="text-xs px-2 py-0.5 bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-full font-medium border border-amber-500/20 flex items-center gap-1">
-                <CheckCircle2 className="w-3 h-3" /> En progression
-              </span>
-            </div>
-          </div>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5">
-              <BarChart2 className="w-4 h-4 text-primary" />
-              <span>Temps formation défensive (fond) :</span>
-            </div>
-            <span className="font-bold">{defPct}%</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5">
-              <BarChart2 className="w-4 h-4 text-cyan-500" />
-              <span>Temps formation offensive (filet) :</span>
-            </div>
-            <span className="font-bold">{offPct}%</span>
-          </div>
-        </div>
-
-        <div className="mt-4 p-3 bg-primary/10 border border-primary/20 rounded-xl flex items-center gap-2 text-foreground">
-          <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
-          <p className="text-sm font-medium">Conseil Partenaire : {adviceText}</p>
-        </div>
+          </>
+        ) : (
+          <EmptyState message="Données radar non disponibles" />
+        )}
       </motion.div>
 
       {/* Distance Between Partners */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.2 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
-      >
-        <h3 className="font-bold mb-4 tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-          DISTANCE ENTRE PARTENAIRES (Temps réel)
-        </h3>
-        
-        <ResponsiveContainer width="100%" height={220}>
-          <LineChart data={dData}>
-            <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-            <XAxis dataKey="time" style={{ fontSize: '12px' }} />
-            <YAxis domain={[0, 10]} style={{ fontSize: '12px' }} label={{ value: 'm', position: 'insideLeft' }} />
-            <Tooltip />
-            <ReferenceLine y={5} stroke="#00D98B" strokeDasharray="3 3" strokeWidth={2} label="Min Optimal" />
-            <ReferenceLine y={7} stroke="#00D98B" strokeDasharray="3 3" strokeWidth={2} label="Max Optimal" />
-            <Line type="monotone" dataKey="distance" stroke="#0066FF" strokeWidth={3} dot={{ fill: '#0066FF', r: 4 }} />
-          </LineChart>
-        </ResponsiveContainer>
+      {distanceTimeline && distanceTimeline.length > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.15 }}
+          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        >
+          <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center gap-2">
+              <Ruler className="w-5 h-5 text-cyan-500" />
+              <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
+                DISTANCE ENTRE PARTENAIRES
+              </h3>
+            </div>
+            {avgDistance != null && (
+              <div className="text-sm text-muted-foreground">
+                Moy. <span className="font-bold text-cyan-500">{avgDistance.toFixed(1)}m</span>
+              </div>
+            )}
+          </div>
 
-        <div className="mt-4 grid grid-cols-3 gap-2 text-xs">
-          <div className="p-2 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-center">
-            <div className="font-bold text-emerald-600 dark:text-emerald-400">{zoneOptimal}%</div>
-            <div className="text-muted-foreground">Zone optimale (5-7m)</div>
-          </div>
-          <div className="p-2 bg-primary/10 border border-primary/20 rounded-xl text-center">
-            <div className="font-bold text-primary">{zoneFar}%</div>
-            <div className="text-muted-foreground">Trop éloignés (&gt;7m)</div>
-          </div>
-          <div className="p-2 bg-cyan-500/10 border border-cyan-500/20 rounded-xl text-center">
-            <div className="font-bold text-cyan-600 dark:text-cyan-400">{zoneClose}%</div>
-            <div className="text-muted-foreground">Trop proches (&lt;5m)</div>
-          </div>
-        </div>
-      </motion.div>
+          <ResponsiveContainer width="100%" height={200}>
+            <LineChart data={distanceTimeline}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#374151" strokeOpacity={0.2} />
+              <XAxis
+                dataKey="time"
+                tick={{ fontSize: 10, fill: '#9CA3AF' }}
+                tickLine={false}
+                axisLine={false}
+              />
+              <YAxis
+                tick={{ fontSize: 10, fill: '#9CA3AF' }}
+                tickLine={false}
+                axisLine={false}
+                unit="m"
+                domain={[0, 'auto']}
+              />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: 'hsl(var(--card))',
+                  border: '1px solid hsl(var(--border))',
+                  borderRadius: '12px',
+                  fontSize: '12px',
+                }}
+                formatter={(value: number) => [`${value.toFixed(1)}m`, 'Distance']}
+              />
+              <ReferenceArea
+                y1={3}
+                y2={6}
+                fill="#10B981"
+                fillOpacity={0.1}
+                stroke="#10B981"
+                strokeOpacity={0.3}
+                strokeDasharray="4 4"
+                label={{ value: 'Zone optimale 3-6m', position: 'insideTopLeft', fontSize: 9, fill: '#10B981' }}
+              />
+              {avgDistance != null && (
+                <ReferenceLine
+                  y={avgDistance}
+                  stroke="#F59E0B"
+                  strokeDasharray="6 3"
+                  strokeWidth={1.5}
+                  label={{ value: `Moy. ${avgDistance.toFixed(1)}m`, position: 'right', fontSize: 10, fill: '#F59E0B' }}
+                />
+              )}
+              <Line
+                type="monotone"
+                dataKey="distance"
+                stroke="#06B6D4"
+                strokeWidth={2}
+                dot={{ r: 2, fill: '#06B6D4' }}
+                activeDot={{ r: 4 }}
+              />
+            </LineChart>
+          </ResponsiveContainer>
+        </motion.div>
+      )}
 
       {/* Activity Ratio */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.3 }}
+        transition={{ delay: 0.2 }}
         className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
       >
         <div className="flex items-center gap-2 mb-4">
@@ -258,15 +317,15 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
           <p className="text-sm font-medium mb-3">Détails :</p>
           <div className="space-y-2 text-sm">
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">• Frappes :</span>
+              <span className="text-muted-foreground">Frappes :</span>
               <span>Vous <span className="font-bold text-primary">{effortFrappes.you}%</span> | Partenaire <span className="font-bold text-emerald-500">{effortFrappes.partner}%</span></span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">• Distance :</span>
+              <span className="text-muted-foreground">Distance :</span>
               <span>Vous <span className="font-bold text-primary">{effortDistance.you}%</span> | Partenaire <span className="font-bold text-emerald-500">{effortDistance.partner}%</span></span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">• Sprints :</span>
+              <span className="text-muted-foreground">Sprints :</span>
               <span>Vous <span className="font-bold text-primary">{effortSprints.you}%</span> | Partenaire <span className="font-bold text-emerald-500">{effortSprints.partner}%</span></span>
             </div>
           </div>
@@ -274,7 +333,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
 
         <div className="mt-4 p-3 bg-primary/10 border border-primary/20 rounded-xl flex items-center gap-2 text-foreground">
           <Sparkles className="w-4 h-4 text-primary shrink-0" />
-          <p className="text-sm font-medium">{Math.abs(effortYou - effortPartner) > 15 ? 'Déséquilibre notable : pensez à alterner les montées au filet.' : 'Équilibre bon, mais pensez à alterner les montées au filet.'}</p>
+          <p className="text-sm font-medium">{Math.abs(effortYou - effortPartner) > 15 ? 'Déséquilibre notable : pensez à alterner les montées au filet.' : adviceText}</p>
         </div>
       </motion.div>
 
@@ -283,7 +342,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.4 }}
+          transition={{ delay: 0.3 }}
           className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
         >
           <div className="flex items-center gap-2 mb-4">
@@ -367,4 +426,3 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
     </div>
   );
 }
-

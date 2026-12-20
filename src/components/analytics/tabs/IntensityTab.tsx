@@ -178,7 +178,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
       >
         <div className="flex items-center gap-2 mb-4">
           <Battery className="w-5 h-5 text-emerald-500" />
-          <h3 className="font-extrabold tracking-wide text-foreground">
+          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
             CHARGE PHYSIQUE
           </h3>
         </div>
@@ -216,7 +216,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
         transition={{ delay: 0.4 }}
         className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
       >
-        <h3 className="font-extrabold mb-4 tracking-wide text-foreground">
+        <h3 className="font-bold mb-4 tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
           ACCÉLÉRATION & DÉCÉLÉRATION
         </h3>
         <ResponsiveContainer width="100%" height={250}>
@@ -246,7 +246,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
         >
           <div className="flex items-center gap-2 mb-4">
             <Timer className="w-5 h-5 text-amber-500" />
-            <h3 className="font-extrabold tracking-wide text-foreground">
+            <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
               TEMPS DE RÉACTION
             </h3>
           </div>
@@ -279,7 +279,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
         >
           <div className="flex items-center gap-2 mb-4">
             <TrendingDown className="w-5 h-5 text-rose-500" />
-            <h3 className="font-extrabold tracking-wide text-foreground">
+            <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
               FATIGUE (Vitesse moy. par moitié)
             </h3>
           </div>

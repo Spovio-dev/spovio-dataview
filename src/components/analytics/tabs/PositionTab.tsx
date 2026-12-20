@@ -114,7 +114,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           transition={{ delay: 0.35 }}
           className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
         >
-          <h3 className="font-extrabold mb-4 tracking-wide text-foreground flex items-center gap-2">
+          <h3 className="font-bold mb-4 tracking-wide text-foreground flex items-center gap-2" style={{ fontFamily: 'Montserrat, sans-serif' }}>
             <Compass className="w-5 h-5 text-primary" />
             COUVERTURE DU TERRAIN
           </h3>
@@ -157,7 +157,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           transition={{ delay: 0.37 }}
           className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
         >
-          <h3 className="font-extrabold mb-4 tracking-wide text-foreground flex items-center gap-2">
+          <h3 className="font-bold mb-4 tracking-wide text-foreground flex items-center gap-2" style={{ fontFamily: 'Montserrat, sans-serif' }}>
             <Target className="w-5 h-5 text-primary" />
             RÉPARTITION PAR ZONE
           </h3>
@@ -186,7 +186,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
         transition={{ delay: 0.4 }}
         className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
       >
-        <h3 className="font-extrabold mb-4 tracking-wide text-foreground">
+        <h3 className="font-bold mb-4 tracking-wide text-foreground" style={{ fontFamily: 'Montserrat, sans-serif' }}>
           ÉVOLUTION POSITION (Timeline)
         </h3>
         <ResponsiveContainer width="100%" height={200}>

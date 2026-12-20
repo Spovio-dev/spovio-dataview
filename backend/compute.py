@@ -1892,6 +1892,151 @@ def _heatmap_cells(heatmap: pd.DataFrame | None, player: str) -> list[dict]:
 
 
 # ===================================================================
+# RADAR: 6 key metrics per player (0–100 scores)
+# ===================================================================
+
+def compute_radar(
+    pos_data: dict,
+    shots_data: dict,
+    serve_data: dict,
+    pf: pd.DataFrame,
+    hits: pd.DataFrame,
+    ball: pd.DataFrame | None,
+    player: str,
+) -> dict:
+    """Compute 6 radar metrics for a player, each scored 0–100."""
+
+    # 1. Contrôle du service
+    srv = serve_data.get("serve", {})
+    srv_total = srv.get("total", 0)
+    srv_win = srv.get("winners_pct", 0)
+    srv_speed = srv.get("avg_speed_kmh", 0)
+    if srv_total > 0:
+        speed_component = min(srv_speed / 90, 1.0)
+        win_component = srv_win / 100
+        vol_component = min(srv_total / 15, 1.0)
+        service_control = round((speed_component * 40 + win_component * 40 + vol_component * 20), 1)
+    else:
+        service_control = 0
+
+    # 2. Puissance en attaque
+    speed_max = shots_data.get("speed_max_kmh", 0)
+    speed_avg = shots_data.get("speed_avg_kmh", 0)
+    by_type = shots_data.get("by_type") or {}
+    total_shots = shots_data.get("total", 1) or 1
+    smash_count = by_type.get("smash", 0) + by_type.get("bandeja", 0) + by_type.get("vibora", 0)
+    smash_ratio = smash_count / total_shots
+    speed_component = min(speed_max / 120, 1.0)
+    avg_component = min(speed_avg / 70, 1.0)
+    attack_power = round((speed_component * 35 + avg_component * 35 + min(smash_ratio * 3, 1.0) * 30), 1)
+
+    # 3. Agressivité des coups
+    zones = pos_data.get("zones", {})
+    attack_zone_pct = zones.get("attack_pct", 0)
+    fault_pct = shots_data.get("fault_pct", 0)
+    aggr_speed = min(speed_avg / 60, 1.0)
+    aggr_zone = attack_zone_pct / 100 if attack_zone_pct else 0
+    aggr_fault = max(0, 1 - fault_pct / 50)
+    aggressiveness = round((aggr_speed * 30 + aggr_zone * 40 + aggr_fault * 30), 1)
+
+    # 4. Coups vers les espaces non couverts
+    targeting_score = _compute_targeting_score(hits, ball, pf, player)
+
+    # 5. Couverture du terrain
+    surface = pos_data.get("surface_pct", 0)
+    coverage = pos_data.get("coverage", {})
+    h_cov = coverage.get("horizontal_pct", 0)
+    v_cov = coverage.get("vertical_pct", 0)
+    court_coverage = round(surface * 0.4 + h_cov * 0.3 + v_cov * 0.3, 1)
+
+    # 6. Vitesse de service
+    srv_max = srv.get("max_speed_kmh", 0)
+    if srv_max > 0:
+        service_speed = round(min(srv_max / 100, 1.0) * 70 + min(srv_speed / 80, 1.0) * 30, 1)
+    else:
+        service_speed = 0
+
+    return {
+        "service_control": min(service_control, 100),
+        "attack_power": min(attack_power, 100),
+        "aggressiveness": min(aggressiveness, 100),
+        "targeting": min(targeting_score, 100),
+        "court_coverage": min(court_coverage, 100),
+        "service_speed": min(service_speed, 100),
+    }
+
+
+def _compute_targeting_score(
+    hits: pd.DataFrame,
+    ball: pd.DataFrame | None,
+    pf: pd.DataFrame,
+    player: str,
+) -> float:
+    """Score how well a player targets uncovered spaces (0–100)."""
+    if ball is None or ball.empty:
+        return 0
+
+    team = PLAYER_TEAM[player]
+    opp_team = "B" if team == "A" else "A"
+    opp_players = TEAM_PLAYERS[opp_team]
+
+    player_hits = hits[
+        (hits["event"] == "player_hit") & (hits["player"] == player)
+    ]
+    if player_hits.empty:
+        return 0
+
+    distances = []
+    for _, hit_row in player_hits.iterrows():
+        hit_frame = _safe_float(hit_row.get("frame"))
+        if hit_frame <= 0:
+            continue
+
+        hit_idx = hits.index.get_loc(hit_row.name)
+        bounce_pos = None
+        for fwd in range(1, min(len(hits) - hit_idx, 8)):
+            nxt = hits.iloc[hit_idx + fwd]
+            ev = nxt["event"]
+            if ev == "floor_bounce":
+                bx = _safe_float(nxt.get("x"))
+                by = _safe_float(nxt.get("y"))
+                if bx > 0 and by > 0:
+                    bounce_pos = (bx, by)
+                break
+            elif ev == "player_hit":
+                break
+
+        if bounce_pos is None:
+            continue
+
+        bounce_frame = _safe_float(hits.iloc[hit_idx + fwd].get("frame")) if fwd < len(hits) - hit_idx else hit_frame
+        opp_frames = pf[
+            (pf["player"].isin(opp_players)) &
+            (pf["frame"] >= bounce_frame - 5) &
+            (pf["frame"] <= bounce_frame + 5)
+        ]
+        if opp_frames.empty:
+            continue
+
+        min_dist = float("inf")
+        for _, of in opp_frames.iterrows():
+            ox = _safe_float(of.get("x"))
+            oy = _safe_float(of.get("y"))
+            if ox > 0 and oy > 0:
+                d = math.sqrt((bounce_pos[0] - ox) ** 2 + (bounce_pos[1] - oy) ** 2)
+                min_dist = min(min_dist, d)
+
+        if min_dist < float("inf"):
+            distances.append(min_dist)
+
+    if not distances:
+        return 0
+
+    avg_dist = np.mean(distances)
+    return round(min(avg_dist / 4.0, 1.0) * 100, 1)
+
+
+# ===================================================================
 # MASTER: compute everything for one match
 # ===================================================================
 
@@ -1943,6 +2088,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
     contribution_data = {}
     serve_returns_data = {}
     enriched_data = {}
+    radar_data = {}
     player_cards = []
 
     for p in players:
@@ -1957,8 +2103,10 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             serves_selected, rallies, hits, p,
         )
         summ = compute_summary(pos, intens, sh, serve_ret, p)
+        radar = compute_radar(pos, sh, serve_ret, pf, hits, ball, p)
 
         enriched_data[p] = enriched
+        radar_data[p] = radar
         position_data[p] = {
             "timeline": pos["timeline"],
             "surface_pct": pos["surface_pct"],
@@ -2047,6 +2195,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "team": team_data,
             "summary": summary_data,
             "enriched": enriched_data,
+            "radar": radar_data,
         },
         "players": player_cards,
     }

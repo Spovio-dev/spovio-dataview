@@ -12,7 +12,7 @@ import { TeamTab } from '@/components/analytics/tabs/TeamTab';
 import { SummaryTab } from '@/components/analytics/tabs/SummaryTab';
 import { useParams, Navigate } from 'react-router-dom';
 import { videoService, matchAnalyticsService } from '@/lib/api';
-import { Loader2 } from 'lucide-react';
+import { AnalyticsSkeleton } from '@/components/analytics/AnalyticsSkeleton';
 
 export default function MatchAnalytics() {
   const { matchId } = useParams<{ matchId?: string }>();
@@ -96,16 +96,8 @@ export default function MatchAnalytics() {
       : `${Math.floor(rawDuration / 60)}min`
     : '';
 
-  // Loading state
   if (loading) {
-    return (
-      <div className="min-h-screen bg-background text-foreground flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <Loader2 className="w-10 h-10 animate-spin text-primary mx-auto" />
-          <p className="text-muted-foreground">Chargement des données du match...</p>
-        </div>
-      </div>
-    );
+    return <AnalyticsSkeleton />;
   }
 
   // Error state
