@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Trophy, TrendingUp, Award, Medal, CheckCircle2, Target, ArrowRight, Bot, Calendar } from 'lucide-react';
 import type { AnalyticsPlayer } from '../PlayerSelector';
+import { InfoPopup, SECTION_INFO } from '../InfoPopup';
 
 interface SummaryTabProps {
   player: AnalyticsPlayer;
@@ -63,14 +64,16 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <div className="flex items-center gap-2 mb-6">
-          <Trophy className="w-6 h-6 text-primary" />
-          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-            VOS MEILLEURES STATS
-          </h3>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-600">
+          <div className="flex items-center gap-2">
+            <Trophy className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Vos Meilleures Stats</span>
+          </div>
+          <InfoPopup {...SECTION_INFO.meilleures_stats} />
         </div>
+        <div className="p-6">
 
         <div className="space-y-4">
           {/* #1 Top Performance */}
@@ -160,6 +163,7 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
             </div>
           </motion.div>
         </div>
+        </div>
       </motion.div>
 
       {/* Progression — requires multiple matches */}
@@ -167,11 +171,15 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.5 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <h3 className="font-bold mb-4 tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-          PROGRESSION SUR LES 10 DERNIERS MATCHS
-        </h3>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
+          <div className="flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Progression Sur Les 10 Derniers Matchs</span>
+          </div>
+          <InfoPopup {...SECTION_INFO.progression} />
+        </div>
         <div className="p-6 text-center text-muted-foreground">
           <TrendingUp className="w-8 h-8 mx-auto mb-2 opacity-40" />
           <p className="text-sm">Données historiques non disponibles — un seul match analysé</p>
@@ -183,14 +191,16 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.6 }}
-        className="bg-gradient-to-br from-primary via-blue-600 to-indigo-900 rounded-2xl p-6 shadow-xl text-white border border-primary/30"
+        className="bg-gradient-to-br from-primary via-blue-600 to-indigo-900 rounded-2xl shadow-xl text-white border border-primary/30 overflow-hidden"
       >
-        <div className="flex items-center gap-2 mb-4">
-          <Bot className="w-6 h-6 text-cyan-300" />
-          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-            CONSEILS DU COACH IA
-          </h3>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600">
+          <div className="flex items-center gap-2">
+            <Bot className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Conseils Du Coach IA</span>
+          </div>
+          <InfoPopup {...SECTION_INFO.coach_ia} />
         </div>
+        <div className="p-6">
 
         <div className="space-y-4">
           <div>
@@ -228,6 +238,7 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
             </button>
           </div>
         </div>
+        </div>
       </motion.div>
 
       {/* Speed P98 (enriched) */}
@@ -238,10 +249,15 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
         if (!sp || sp.speed_p98_kmh === 0) return null;
         return (
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
-            className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-5 shadow-sm">
-            <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground mb-3" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-              Vitesse Avancée (P98)
-            </h3>
+            className="bg-card text-card-foreground border border-border rounded-2xl shadow-sm overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-rose-500 to-pink-600">
+              <div className="flex items-center gap-2">
+                <Award className="w-4 h-4 text-white" />
+                <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Vitesse Avancée (P98)</span>
+              </div>
+              <InfoPopup {...SECTION_INFO.vitesse_avancee} />
+            </div>
+            <div className="p-4 sm:p-5">
             <div className="grid grid-cols-2 gap-3">
               <div className="bg-primary/10 rounded-xl p-3 text-center">
                 <p className="text-xl font-extrabold text-primary">{sp.speed_p98_kmh} km/h</p>
@@ -252,6 +268,7 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
                 <p className="text-xl font-extrabold text-orange-500">{sp.sprints_gt_5ms}</p>
                 <p className="text-[10px] text-muted-foreground font-semibold uppercase">Sprints &gt;18 km/h</p>
               </div>
+            </div>
             </div>
           </motion.div>
         );

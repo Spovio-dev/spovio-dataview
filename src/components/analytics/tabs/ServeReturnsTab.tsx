@@ -4,6 +4,7 @@ import { Crosshair, Gauge, ArrowUpRight, RotateCw, Target, Shield, Timer, BarCha
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
+import { InfoPopup, SECTION_INFO } from '../InfoPopup';
 
 interface ServeReturnsTabProps {
   player: AnalyticsPlayer;
@@ -74,6 +75,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
           subValue="Total services effectués"
           badge={{ text: `${serveWinnersPct}% winners`, trend: 'trophy' }}
           color="primary"
+          infoKey="services_total"
         />
         <MetricCard
           icon={<Gauge className="w-4 h-4 text-emerald-500" />}
@@ -82,6 +84,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
           subValue="Vitesse de sortie moyenne"
           badge={{ text: `Max: ${maxServeSpeed} km/h`, trend: 'up' }}
           color="emerald"
+          infoKey="vitesse_service"
         />
       </div>
 
@@ -90,14 +93,16 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.05 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <div className="flex items-center gap-2 mb-4">
-          <Shield className="w-4 h-4 text-primary" />
-          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-            1er / 2ème Service
-          </h3>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600">
+          <div className="flex items-center gap-2">
+            <Shield className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>1er / 2ème Service</span>
+          </div>
+          <InfoPopup {...SECTION_INFO.premier_deuxieme_service} />
         </div>
+        <div className="p-6">
         <div className="grid grid-cols-3 gap-3">
           <div className="bg-emerald-500/10 rounded-xl p-4 text-center">
             <p className="text-2xl font-extrabold text-emerald-500">{firstServePct}%</p>
@@ -136,6 +141,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
             <span className="text-amber-500 font-semibold">2ème service</span>
           </div>
         </div>
+        </div>
       </motion.div>
 
       {/* Serve Aiming */}
@@ -143,14 +149,16 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <div className="flex items-center gap-2 mb-4">
-          <Target className="w-4 h-4 text-primary" />
-          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-            Direction du Service
-          </h3>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-violet-500 to-purple-600">
+          <div className="flex items-center gap-2">
+            <Target className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Direction du Service</span>
+          </div>
+          <InfoPopup {...SECTION_INFO.direction_service} />
         </div>
+        <div className="p-6">
         <div className="space-y-3">
           {aimingData.map((d) => (
             <div key={d.name}>
@@ -170,6 +178,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
             </div>
           ))}
         </div>
+        </div>
       </motion.div>
 
 
@@ -178,14 +187,16 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <div className="flex items-center gap-2 mb-4">
-          <RotateCw className="w-4 h-4 text-primary" />
-          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-            Retours de Service
-          </h3>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-600">
+          <div className="flex items-center gap-2">
+            <RotateCw className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Retours de Service</span>
+          </div>
+          <InfoPopup {...SECTION_INFO.retours_service} />
         </div>
+        <div className="p-6">
         <div className="mb-4 bg-rose-500/10 rounded-xl p-3 flex items-center justify-between">
           <span className="text-xs font-semibold text-muted-foreground uppercase">Erreurs au retour</span>
           <span className="text-lg font-extrabold text-rose-500">{returnErrorsPct}%</span>
@@ -209,6 +220,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
             </BarChart>
           </ResponsiveContainer>
         </div>
+        </div>
       </motion.div>
 
       {/* Serve+1 (cross-CSV) */}
@@ -217,14 +229,16 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.25 }}
-          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+          className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
         >
-          <div className="flex items-center gap-2 mb-4">
-            <ArrowUpRight className="w-4 h-4 text-emerald-500" />
-            <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-              Service +1 (après le service)
-            </h3>
+          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
+            <div className="flex items-center gap-2">
+              <ArrowUpRight className="w-4 h-4 text-white" />
+              <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Service +1 (Après le Service)</span>
+            </div>
+            <InfoPopup {...SECTION_INFO.service_plus_un} />
           </div>
+          <div className="p-6">
           <div className="grid grid-cols-2 gap-3">
             <div className="bg-emerald-500/10 rounded-xl p-4 text-center">
               <p className="text-2xl font-extrabold text-emerald-500">{data.serve_plus_one.net_approach_pct}%</p>
@@ -234,6 +248,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
               <p className="text-2xl font-extrabold text-cyan-500">{data.serve_plus_one.avg_speed_kmh} km/h</p>
               <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Vitesse moy. après service</p>
             </div>
+          </div>
           </div>
         </motion.div>
       )}
@@ -253,11 +268,15 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
             {/* Warmup filter + Side performance */}
             {(warmup?.match_serves > 0 || side?.deuce_rallies > 0) && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
-                className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg space-y-4">
-                <h3 className="font-bold tracking-wide flex items-center gap-2" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-                  <Timer className="w-4 h-4 text-primary" />
-                  Phases & Côtés
-                </h3>
+                className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-primary to-indigo-600">
+                  <div className="flex items-center gap-2">
+                    <Timer className="w-4 h-4 text-white" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Phases & Côtés</span>
+                  </div>
+                  <InfoPopup {...SECTION_INFO.phases_cotes} />
+                </div>
+                <div className="p-6 space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {warmup?.match_serves > 0 && (
                     <>
@@ -284,17 +303,22 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
                     </>
                   )}
                 </div>
+                </div>
               </motion.div>
             )}
 
             {/* Rally endings + Rally length */}
             {(Object.keys(endings || {}).length > 0 || rallyLen?.avg_exchanges > 0) && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}
-                className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg space-y-4">
-                <h3 className="font-bold tracking-wide flex items-center gap-2" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-                  <BarChart3 className="w-4 h-4 text-cyan-500" />
-                  Structure des Rallies
-                </h3>
+                className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
+                  <div className="flex items-center gap-2">
+                    <BarChart3 className="w-4 h-4 text-white" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Structure des Rallies</span>
+                  </div>
+                  <InfoPopup {...SECTION_INFO.structure_rallies} />
+                </div>
+                <div className="p-6 space-y-4">
                 {rallyLen?.avg_exchanges > 0 && (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <div className="bg-cyan-500/10 rounded-xl p-3 text-center">
@@ -327,6 +351,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
                     </div>
                   </div>
                 )}
+                </div>
               </motion.div>
             )}
           </>

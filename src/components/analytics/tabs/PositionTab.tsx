@@ -6,6 +6,7 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
 import { Heatmap } from '../Heatmap';
+import { InfoPopup, SECTION_INFO } from '../InfoPopup';
 
 interface PositionTabProps {
   player: AnalyticsPlayer;
@@ -79,6 +80,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           subValue="Totale"
           badge={{ text: avgSpeed ? `Moy. ${avgSpeed} km/h` : '+12% vs avg', trend: 'up' }}
           color="cyan"
+          infoKey="distance"
         />
         <MetricCard
           icon={<TrendingUp className="w-5 h-5 text-primary" />}
@@ -87,6 +89,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           subValue="Max"
           badge={{ text: avgSpeed ? `${avgSpeed} km/h` : '4.2 km/h', label: 'Moyenne' }}
           color="cyan"
+          infoKey="vitesse"
         />
         <MetricCard
           icon={<Compass className="w-5 h-5 text-emerald-500" />}
@@ -95,6 +98,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           subValue="Couverte"
           badge={{ text: realPos ? (realPos.surface_pct >= 50 ? 'Élevée' : realPos.surface_pct >= 30 ? 'Moyenne' : 'Faible') : 'Top 20%', trend: realPos ? (realPos.surface_pct >= 50 ? 'trophy' : 'check') : 'trophy' }}
           color="emerald"
+          infoKey="surface"
         />
         <MetricCard
           icon={<Target className="w-5 h-5 text-emerald-500" />}
@@ -103,6 +107,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           subValue="au Filet"
           badge={{ text: realPos ? (realPos.dist_to_net_m < 4 ? 'Filet' : realPos.dist_to_net_m < 7 ? 'Mi-court' : 'Fond') : 'Optimal', trend: 'check' }}
           color="emerald"
+          infoKey="distance_filet"
         />
       </div>
 
@@ -112,12 +117,16 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.35 }}
-          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+          className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
         >
-          <h3 className="font-bold mb-4 tracking-wide text-foreground flex items-center gap-2" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-            <Compass className="w-5 h-5 text-primary" />
-            COUVERTURE DU TERRAIN
-          </h3>
+          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-violet-500 to-purple-600">
+            <div className="flex items-center gap-2">
+              <Compass className="w-4 h-4 text-white" />
+              <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Couverture du Terrain</span>
+            </div>
+            <InfoPopup {...SECTION_INFO.couverture} />
+          </div>
+          <div className="p-6">
           <div className="grid grid-cols-2 gap-4">
             <div className="text-center">
               <div className="flex items-center justify-center gap-2 mb-2">
@@ -146,6 +155,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
               </div>
             </div>
           </div>
+          </div>
         </motion.div>
       )}
 
@@ -155,12 +165,16 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.37 }}
-          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+          className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
         >
-          <h3 className="font-bold mb-4 tracking-wide text-foreground flex items-center gap-2" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-            <Target className="w-5 h-5 text-primary" />
-            RÉPARTITION PAR ZONE
-          </h3>
+          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-600">
+            <div className="flex items-center gap-2">
+              <Target className="w-4 h-4 text-white" />
+              <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Répartition par Zone</span>
+            </div>
+            <InfoPopup {...SECTION_INFO.repartition_zone} />
+          </div>
+          <div className="p-6">
           <div className="grid grid-cols-3 gap-3">
             {[
               { label: "Attaque", pct: realPos.zones.attack_pct, bg: "bg-red-500" },
@@ -176,6 +190,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
               </div>
             ))}
           </div>
+          </div>
         </motion.div>
       )}
 
@@ -184,11 +199,16 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.4 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <h3 className="font-bold mb-4 tracking-wide text-foreground" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-          ÉVOLUTION POSITION (Timeline)
-        </h3>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
+          <div className="flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Évolution Position (Timeline)</span>
+          </div>
+          <InfoPopup {...SECTION_INFO.evolution_position} />
+        </div>
+        <div className="p-6">
         <ResponsiveContainer width="100%" height={200}>
           <AreaChart data={timelineData}>
             <defs>
@@ -210,6 +230,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           <p className="text-sm">
             <span className="font-medium">{highlightText}</span>
           </p>
+        </div>
         </div>
       </motion.div>
     </div>

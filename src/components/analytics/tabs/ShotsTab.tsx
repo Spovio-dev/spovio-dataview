@@ -5,6 +5,7 @@ import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
 import { MatchHighlightsReel } from '../MatchHighlightsReel';
+import { InfoPopup, SECTION_INFO } from '../InfoPopup';
 
 const shotData = [
   { name: 'Coup droit', value: 58, color: '#0066FF' },
@@ -1185,30 +1186,26 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-6 shadow-lg space-y-4"
+        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-violet-500 to-purple-600">
           <div className="flex items-center gap-2">
-            <Target className="w-5 h-5 text-primary shrink-0" />
-            <h3 className="font-bold tracking-wide text-foreground text-xs sm:text-base" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-              TRAJECTOIRES & CIBLES ADVERSES
-            </h3>
+            <Target className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Trajectoires & Cibles Adverses</span>
           </div>
-
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2">
             <button
               onClick={() => setOrientation(prev => prev === 'horizontal' ? 'vertical' : 'horizontal')}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-muted/60 hover:bg-muted text-[11px] font-mono text-muted-foreground hover:text-foreground transition-colors border border-border/60 cursor-pointer"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-[11px] font-mono text-white/90 hover:text-white transition-colors border border-white/20 cursor-pointer"
               title="Changer l'orientation"
             >
-              <RotateCw size={12} className="text-primary" />
-              <span className="hidden sm:inline">{isHorizontal ? 'Vue Verticale' : 'Vue Horizontale'}</span>
+              <RotateCw size={12} />
+              <span className="hidden sm:inline">{isHorizontal ? 'Verticale' : 'Horizontale'}</span>
             </button>
-            <span className="text-[10px] sm:text-xs font-mono font-bold px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full bg-emerald-500/10 text-emerald-500 border border-emerald-500/20">
-              Vecteurs de tir
-            </span>
+            <InfoPopup {...SECTION_INFO.trajectoires} />
           </div>
         </div>
+        <div className="p-4 sm:p-6 space-y-4">
 
         {/* Category Filter Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden pb-1">
@@ -1355,17 +1352,25 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
             <span className="font-bold text-emerald-600 dark:text-emerald-400">Analyse IA :</span> {currentCategoryMeta.insight}
           </p>
         </div>
+        </div>
       </motion.div>
 
       {/* Shot Distribution */}
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-6 shadow-lg"
+        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <h3 className="font-bold mb-4 text-center tracking-wide text-sm sm:text-base" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-          {realData?.hit_zone ? 'RÉPARTITION PAR ZONE DE FRAPPE' : 'RÉPARTITION DES FRAPPES'} ({totalShots} total)
-        </h3>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-teal-500 to-emerald-600">
+          <div className="flex items-center gap-2">
+            <Activity className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>
+              {realData?.hit_zone ? 'Répartition Par Zone De Frappe' : 'Répartition Des Frappes'} ({totalShots} total)
+            </span>
+          </div>
+          <InfoPopup {...SECTION_INFO.repartition_frappes} />
+        </div>
+        <div className="p-4 sm:p-6">
 
         <div className="space-y-2">
           {dynamicShotData.map((shot, index) => (
@@ -1391,6 +1396,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
             </div>
           ))}
         </div>
+        </div>
       </motion.div>
 
       {/* Speed & Reaction Cards */}
@@ -1402,6 +1408,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
           subValue="Moyenne"
           badge={{ text: maxSmashStr, label: 'Max (Smash)' }}
           color="cyan"
+          infoKey="vitesse_frappe"
         />
         <MetricCard
           icon={<Clock className="w-5 h-5 text-emerald-500" />}
@@ -1410,6 +1417,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
           subValue="Moyenne"
           badge={{ text: reactionMin, label: 'Min' }}
           color="emerald"
+          infoKey="reaction_frappe"
         />
       </div>
 
@@ -1419,12 +1427,16 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.25 }}
-          className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-5 shadow-sm space-y-4"
+          className="bg-card text-card-foreground border border-border rounded-2xl shadow-sm overflow-hidden"
         >
-          <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-2" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-            <Target className="w-4 h-4 text-primary" />
-            Direction & Possession
-          </h3>
+          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-primary to-indigo-600">
+            <div className="flex items-center gap-2">
+              <Target className="w-4 h-4 text-white" />
+              <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Direction & Possession</span>
+            </div>
+            <InfoPopup {...SECTION_INFO.direction_possession} />
+          </div>
+          <div className="p-4 sm:p-5 space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-primary/10 rounded-xl p-3 text-center">
               <p className="text-xl font-extrabold text-primary">{realData.possession_pct || 0}%</p>
@@ -1449,6 +1461,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
               <span className="text-sm font-extrabold text-foreground">{realData.avg_height_over_net} m</span>
             </div>
           )}
+          </div>
         </motion.div>
       )}
 
@@ -1469,11 +1482,15 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
             {/* Forehand vs Backhand + Power Ratio */}
             {(fhbh?.forehand_pct > 0 || power?.avg_ratio > 0) && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
-                className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
-                <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-2" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-                  <Zap className="w-4 h-4 text-primary" />
-                  Analyse Avancée des Frappes
-                </h3>
+                className="bg-card text-card-foreground border border-border rounded-2xl shadow-sm overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
+                  <div className="flex items-center gap-2">
+                    <Zap className="w-4 h-4 text-white" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Analyse Avancée des Frappes</span>
+                  </div>
+                  <InfoPopup {...SECTION_INFO.analyse_avancee} />
+                </div>
+                <div className="p-4 sm:p-5 space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {fhbh?.forehand_pct > 0 && (
                     <>
@@ -1506,17 +1523,22 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                     <span className="text-sm font-extrabold text-foreground">{fhbh.hand === 'R' ? 'Droitier' : 'Gaucher'}</span>
                   </div>
                 )}
+                </div>
               </motion.div>
             )}
 
             {/* Contact Quality + Team Repeat */}
             {(contact?.total_analyzed > 0 || teamRepeat?.count > 0) && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}
-                className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
-                <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-2" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-                  <Sparkles className="w-4 h-4 text-cyan-500" />
-                  Qualité de Contact
-                </h3>
+                className="bg-card text-card-foreground border border-border rounded-2xl shadow-sm overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-teal-500 to-emerald-600">
+                  <div className="flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-white" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Qualité de Contact</span>
+                  </div>
+                  <InfoPopup {...SECTION_INFO.qualite_contact} />
+                </div>
+                <div className="p-4 sm:p-5 space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {contact?.total_analyzed > 0 && (
                     <>
@@ -1537,17 +1559,22 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                     </div>
                   )}
                 </div>
+                </div>
               </motion.div>
             )}
 
             {/* Targeting */}
             {targeting?.targets_pct && Object.keys(targeting.targets_pct).length > 0 && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}
-                className="bg-card text-card-foreground border border-border rounded-2xl p-4 sm:p-5 shadow-sm space-y-4">
-                <h3 className="text-xs font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-2" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-                  <Target className="w-4 h-4 text-orange-500" />
-                  Ciblage Adversaire
-                </h3>
+                className="bg-card text-card-foreground border border-border rounded-2xl shadow-sm overflow-hidden">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-600">
+                  <div className="flex items-center gap-2">
+                    <Target className="w-4 h-4 text-white" />
+                    <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Ciblage Adversaire</span>
+                  </div>
+                  <InfoPopup {...SECTION_INFO.ciblage} />
+                </div>
+                <div className="p-4 sm:p-5 space-y-4">
                 <div className="grid grid-cols-2 gap-3">
                   {Object.entries(targeting.targets_pct).map(([opp, pct]: [string, any]) => (
                     <div key={opp} className="bg-orange-500/10 rounded-xl p-3 text-center">
@@ -1555,6 +1582,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                       <p className="text-[10px] text-muted-foreground font-semibold uppercase">Vers Player {opp.replace('J', '')}</p>
                     </div>
                   ))}
+                </div>
                 </div>
               </motion.div>
             )}

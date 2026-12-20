@@ -39,38 +39,37 @@ export function PlayerSelector({ players, selectedPlayer, onSelectPlayer }: Play
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: index * 0.04 }}
               onClick={() => onSelectPlayer(player)}
-              className={`w-[68vw] max-w-[220px] shrink-0 snap-center sm:w-auto sm:max-w-none relative overflow-hidden rounded-xl sm:rounded-xl p-2.5 sm:p-3 text-left transition-all border cursor-pointer ${
+              className={`w-[68vw] max-w-[220px] shrink-0 snap-center sm:w-auto sm:max-w-none relative overflow-hidden rounded-xl sm:rounded-xl text-left transition-all border cursor-pointer ${
                 isSelected
                   ? 'bg-card border-2 border-primary shadow-md shadow-primary/10 z-10'
                   : 'bg-card/70 backdrop-blur-md border-border/80 hover:border-primary/50'
               }`}
             >
-              {/* Header: Name + Badge / Lock */}
-              <div className="flex items-center justify-between mb-1 sm:mb-1.5">
+              {/* Gradient Banner */}
+              <div className={`flex items-center justify-between px-2.5 sm:px-3 py-1.5 bg-gradient-to-r ${
+                isUser ? 'from-primary to-indigo-600' : isTeamA ? 'from-cyan-500 to-blue-600' : 'from-amber-500 to-orange-600'
+              }`}>
                 <div className="flex items-center gap-1.5 truncate pr-1">
                   {isUser && (
-                    <UserCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-primary shrink-0" />
+                    <UserCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white shrink-0" />
                   )}
-                  <span className="text-[11px] sm:text-xs font-bold uppercase tracking-wide text-foreground truncate">
+                  <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-white truncate" style={{ fontFamily: 'Montserrat, sans-serif' }}>
                     {player.name}
                   </span>
                 </div>
-                
+
                 {isUser ? (
-                  <div className="bg-emerald-500/20 text-emerald-500 border border-emerald-500/30 px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold shrink-0">
+                  <div className="bg-white/20 text-white border border-white/30 px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold shrink-0">
                     VOUS
                   </div>
                 ) : (
-                  <div className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-semibold border shrink-0 ${
-                    isTeamA
-                      ? 'bg-primary/10 text-primary border-primary/30'
-                      : 'bg-orange-500/10 text-orange-500 border-orange-500/30'
-                  }`}>
+                  <div className="bg-white/20 text-white border border-white/30 px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-semibold shrink-0">
                     {isTeamA ? 'Équipe A' : 'Équipe B'}
                   </div>
                 )}
               </div>
 
+              <div className="p-2.5 sm:p-3">
               {/* Position */}
               <div className="flex items-center gap-1 mb-1.5 sm:mb-1.5 text-[10px] sm:text-xs text-muted-foreground">
                 <MapPin className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0 text-muted-foreground" />
@@ -122,6 +121,7 @@ export function PlayerSelector({ players, selectedPlayer, onSelectPlayer }: Play
                     className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-500"
                   />
                 </div>
+              </div>
               </div>
             </motion.div>
 

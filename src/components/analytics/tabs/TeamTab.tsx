@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Users, Ruler, BarChart2, Sparkles, User, ArrowLeftRight, ArrowUpDown, Target } from 'lucide-react';
+import { Users, Ruler, BarChart2, Sparkles, User, ArrowLeftRight, ArrowUpDown, Target, Trophy, Swords, Shield } from 'lucide-react';
 import { EmptyState } from '../EmptyState';
+import { InfoPopup, SECTION_INFO } from '../InfoPopup';
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Legend, Tooltip, LineChart, Line, XAxis, YAxis, CartesianGrid, ReferenceArea, ReferenceLine } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 
@@ -102,11 +103,16 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.5 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <h3 className="font-bold mb-2 text-center tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-          6 MÉTRIQUES CLÉS
-        </h3>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
+          <div className="flex items-center gap-2">
+            <BarChart2 className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>6 Métriques Clés</span>
+          </div>
+          <InfoPopup {...SECTION_INFO.metriques_cles} />
+        </div>
+        <div className="p-6">
 
         {radarData ? (
           <>
@@ -185,7 +191,105 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
         ) : (
           <EmptyState message="Données radar non disponibles" />
         )}
+        </div>
       </motion.div>
+
+      {/* Grand Slam Style Match Stats */}
+      {(() => {
+        const ms = analyticsData?.match_stats;
+        const teamKey = player.team || 'A';
+        const oppKey = teamKey === 'A' ? 'B' : 'A';
+        const us = ms?.[teamKey];
+        const them = ms?.[oppKey];
+        if (!us || !them) return null;
+
+        const StatRow = ({ label, left, right, leftSub, rightSub, highlight }: {
+          label: string; left: string | number; right: string | number;
+          leftSub?: string; rightSub?: string; highlight?: boolean;
+        }) => (
+          <div className={`flex items-center justify-between py-2.5 px-3 ${highlight ? 'bg-primary/5' : ''} border-b border-border/40 last:border-b-0`}>
+            <div className="text-right min-w-[70px]">
+              <span className="text-sm font-bold text-foreground">{left}</span>
+              {leftSub && <span className="text-[10px] text-muted-foreground block font-mono">{leftSub}</span>}
+            </div>
+            <div className="flex-1 text-center">
+              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">{label}</span>
+            </div>
+            <div className="text-left min-w-[70px]">
+              <span className="text-sm font-bold text-foreground">{right}</span>
+              {rightSub && <span className="text-[10px] text-muted-foreground block font-mono">{rightSub}</span>}
+            </div>
+          </div>
+        );
+
+        const SectionHeader = ({ icon: Icon, label, color }: { icon: any; label: string; color: string }) => (
+          <div className={`flex items-center justify-center gap-2 py-2 bg-gradient-to-r ${color} rounded-t-xl`}>
+            <Icon className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>{label}</span>
+          </div>
+        );
+
+        return (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ delay: 0.1 }}
+            className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
+          >
+            {/* Header with team names */}
+            <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-primary/10 via-transparent to-cyan-500/10 border-b border-border">
+              <div className="text-center">
+                <span className="text-xs font-bold uppercase tracking-wide text-primary" style={{ fontFamily: 'Montserrat, sans-serif' }}>
+                  Équipe {teamKey}
+                </span>
+                <span className="text-[10px] text-muted-foreground block">Vous</span>
+              </div>
+              <div className="text-center flex items-center gap-1.5">
+                <div>
+                  <Trophy className="w-5 h-5 text-amber-500 mx-auto mb-0.5" />
+                  <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest" style={{ fontFamily: 'Montserrat, sans-serif' }}>
+                    Stats du Match
+                  </span>
+                </div>
+                <InfoPopup {...SECTION_INFO.stats_match} variant="inline" />
+              </div>
+              <div className="text-center">
+                <span className="text-xs font-bold uppercase tracking-wide text-cyan-500" style={{ fontFamily: 'Montserrat, sans-serif' }}>
+                  Équipe {oppKey}
+                </span>
+                <span className="text-[10px] text-muted-foreground block">Adversaires</span>
+              </div>
+            </div>
+
+            {/* MATCH section */}
+            <SectionHeader icon={Swords} label="Match" color="from-primary to-blue-600" />
+            <div>
+              <StatRow label="Total Points Won" left={`${us.points_won_pct}%`} right={`${them.points_won_pct}%`} leftSub={`${us.points_won}/${us.points_total}`} rightSub={`${them.points_won}/${them.points_total}`} highlight />
+              <StatRow label="Serve Points Won" left={`${us.serve_won_pct}%`} right={`${them.serve_won_pct}%`} leftSub={`${us.serve_won}/${us.serve_total}`} rightSub={`${them.serve_won}/${them.serve_total}`} />
+              <StatRow label="Return Points Won" left={`${us.return_won_pct}%`} right={`${them.return_won_pct}%`} leftSub={`${us.return_won}/${us.return_total}`} rightSub={`${them.return_won}/${them.return_total}`} />
+              <StatRow label="Longest Streak" left={us.longest_streak} right={them.longest_streak} />
+            </div>
+
+            {/* SERVICE section */}
+            <SectionHeader icon={Target} label="Service" color="from-emerald-500 to-teal-600" />
+            <div>
+              <StatRow label="Aces" left={us.aces} right={them.aces} />
+              <StatRow label="Double Faults" left={us.double_faults} right={them.double_faults} />
+              <StatRow label="1st Serve Pts Won" left={`${us.first_serve_won_pct}%`} right={`${them.first_serve_won_pct}%`} leftSub={`${us.first_serve_won}/${us.first_serve_total}`} rightSub={`${them.first_serve_won}/${them.first_serve_total}`} highlight />
+              <StatRow label="2nd Serve Pts Won" left={`${us.second_serve_won_pct}%`} right={`${them.second_serve_won_pct}%`} leftSub={`${us.second_serve_won}/${us.second_serve_total}`} rightSub={`${them.second_serve_won}/${them.second_serve_total}`} />
+              <StatRow label="Service Games" left={us.service_games} right={them.service_games} />
+            </div>
+
+            {/* RETURN section */}
+            <SectionHeader icon={Shield} label="Return" color="from-amber-500 to-orange-600" />
+            <div>
+              <StatRow label="1st Return Pts Won" left={`${us.first_return_won_pct}%`} right={`${them.first_return_won_pct}%`} leftSub={`${us.first_return_won}/${us.first_return_total}`} rightSub={`${them.first_return_won}/${them.first_return_total}`} highlight />
+              <StatRow label="2nd Return Pts Won" left={`${us.second_return_won_pct}%`} right={`${them.second_return_won_pct}%`} leftSub={`${us.second_return_won}/${us.second_return_total}`} rightSub={`${them.second_return_won}/${them.second_return_total}`} />
+              <StatRow label="Return Games" left={us.return_games} right={them.return_games} />
+            </div>
+          </motion.div>
+        );
+      })()}
 
       {/* Distance Between Partners */}
       {distanceTimeline && distanceTimeline.length > 0 && (
@@ -193,21 +297,19 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.15 }}
-          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+          className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
         >
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-teal-500 to-emerald-600">
             <div className="flex items-center gap-2">
-              <Ruler className="w-5 h-5 text-cyan-500" />
-              <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-                DISTANCE ENTRE PARTENAIRES
-              </h3>
+              <Ruler className="w-4 h-4 text-white" />
+              <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Distance Entre Partenaires</span>
+              {avgDistance != null && (
+                <span className="text-xs text-white/80 ml-2">— Moy. {avgDistance.toFixed(1)}m</span>
+              )}
             </div>
-            {avgDistance != null && (
-              <div className="text-sm text-muted-foreground">
-                Moy. <span className="font-bold text-cyan-500">{avgDistance.toFixed(1)}m</span>
-              </div>
-            )}
+            <InfoPopup {...SECTION_INFO.distance_partenaires} />
           </div>
+          <div className="p-6">
 
           <ResponsiveContainer width="100%" height={200}>
             <LineChart data={distanceTimeline}>
@@ -263,6 +365,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
               />
             </LineChart>
           </ResponsiveContainer>
+          </div>
         </motion.div>
       )}
 
@@ -271,14 +374,16 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <div className="flex items-center gap-2 mb-4">
-          <Users className="w-5 h-5 text-primary" />
-          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-            QUI FAIT LE PLUS D'EFFORTS ?
-          </h3>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-primary to-indigo-600">
+          <div className="flex items-center gap-2">
+            <Users className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Qui Fait Le Plus D'Efforts ?</span>
+          </div>
+          <InfoPopup {...SECTION_INFO.efforts} />
         </div>
+        <div className="p-6">
 
         <div className="space-y-3 mb-4">
           <div className="flex items-center gap-3">
@@ -335,6 +440,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
           <Sparkles className="w-4 h-4 text-primary shrink-0" />
           <p className="text-sm font-medium">{Math.abs(effortYou - effortPartner) > 15 ? 'Déséquilibre notable : pensez à alterner les montées au filet.' : adviceText}</p>
         </div>
+        </div>
       </motion.div>
 
       {/* Cross-CSV: Team Coordination */}
@@ -343,14 +449,16 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.3 }}
-          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+          className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
         >
-          <div className="flex items-center gap-2 mb-4">
-            <Target className="w-5 h-5 text-cyan-500" />
-            <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-              COORDINATION SPATIALE
-            </h3>
+          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-violet-500 to-purple-600">
+            <div className="flex items-center gap-2">
+              <Target className="w-4 h-4 text-white" />
+              <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Coordination Spatiale</span>
+            </div>
+            <InfoPopup {...SECTION_INFO.coordination} />
           </div>
+          <div className="p-6">
 
           <div className="grid grid-cols-2 gap-3 mb-4">
             <div className="p-3 bg-primary/10 border border-primary/20 rounded-xl text-center">
@@ -420,6 +528,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
                 />
               </div>
             </div>
+          </div>
           </div>
         </motion.div>
       )}

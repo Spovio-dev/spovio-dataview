@@ -123,7 +123,7 @@ export default function MatchAnalytics() {
         duration={formattedDuration}
         intensityScore={activePlayer.performanceScore}
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={(tab) => { setActiveTab(tab); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">

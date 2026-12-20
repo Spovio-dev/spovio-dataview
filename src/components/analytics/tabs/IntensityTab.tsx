@@ -4,6 +4,7 @@ import { Zap, Flame, Battery, Clock, BarChart2, Timer, TrendingDown } from 'luci
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { CircularGauge } from '../CircularGauge';
+import { InfoPopup, SECTION_INFO } from '../InfoPopup';
 
 interface IntensityTabProps {
   player: AnalyticsPlayer;
@@ -103,14 +104,16 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <div className="flex items-center gap-2 mb-4">
-          <Zap className="w-5 h-5 text-primary" />
-          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-            SPRINTS
-          </h3>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-primary to-indigo-600">
+          <div className="flex items-center gap-2">
+            <Zap className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Sprints</span>
+          </div>
+          <InfoPopup {...SECTION_INFO.sprints} />
         </div>
+        <div className="p-6">
 
         <div className="grid grid-cols-3 gap-4 mb-4">
           <div className="text-center">
@@ -167,6 +170,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
             </div>
           </div>
         </div>
+        </div>
       </motion.div>
 
       {/* Physical Load Card */}
@@ -174,14 +178,16 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.3 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <div className="flex items-center gap-2 mb-4">
-          <Battery className="w-5 h-5 text-emerald-500" />
-          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-            CHARGE PHYSIQUE
-          </h3>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600">
+          <div className="flex items-center gap-2">
+            <Battery className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Charge Physique</span>
+          </div>
+          <InfoPopup {...SECTION_INFO.charge_physique} />
         </div>
+        <div className="p-6">
 
         <div className="space-y-3">
           <div className="flex items-center justify-between">
@@ -207,6 +213,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
             <span className="font-semibold">Récupération recommandée : {recoveryHours}h</span>
           </p>
         </div>
+        </div>
       </motion.div>
 
       {/* Acceleration Chart */}
@@ -214,11 +221,16 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.4 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <h3 className="font-bold mb-4 tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-          ACCÉLÉRATION & DÉCÉLÉRATION
-        </h3>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-600">
+          <div className="flex items-center gap-2">
+            <Zap className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Accélération & Décélération</span>
+          </div>
+          <InfoPopup {...SECTION_INFO.acceleration} />
+        </div>
+        <div className="p-6">
         <ResponsiveContainer width="100%" height={250}>
           <LineChart data={dynamicAcceleration}>
             <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
@@ -234,6 +246,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
           <p>Pic accélération : <span className="font-bold text-emerald-500">{peakAccelText}</span></p>
           <p>Pic décélération : <span className="font-bold text-primary">{peakDecelText}</span></p>
         </div>
+        </div>
       </motion.div>
 
       {/* Reaction Time & Fatigue (cross-CSV) */}
@@ -242,14 +255,16 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.5 }}
-          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+          className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
         >
-          <div className="flex items-center gap-2 mb-4">
-            <Timer className="w-5 h-5 text-amber-500" />
-            <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-              TEMPS DE RÉACTION
-            </h3>
+          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-amber-500 to-yellow-600">
+            <div className="flex items-center gap-2">
+              <Timer className="w-4 h-4 text-white" />
+              <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Temps De Réaction</span>
+            </div>
+            <InfoPopup {...SECTION_INFO.temps_reaction} />
           </div>
+          <div className="p-6">
           <div className="grid grid-cols-3 gap-3">
             <div className="bg-amber-500/10 rounded-xl p-4 text-center">
               <p className="text-2xl font-extrabold text-amber-500">{realData.reaction_time.avg_s}s</p>
@@ -267,6 +282,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
           <p className="text-xs text-muted-foreground mt-2 text-center">
             Basé sur {realData.reaction_time.samples} frappes adverses analysées
           </p>
+          </div>
         </motion.div>
       )}
 
@@ -275,14 +291,16 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.55 }}
-          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+          className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
         >
-          <div className="flex items-center gap-2 mb-4">
-            <TrendingDown className="w-5 h-5 text-rose-500" />
-            <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-              FATIGUE (Vitesse moy. par moitié)
-            </h3>
+          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-rose-500 to-pink-600">
+            <div className="flex items-center gap-2">
+              <TrendingDown className="w-4 h-4 text-white" />
+              <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Fatigue (Vitesse Moy. Par Moitié)</span>
+            </div>
+            <InfoPopup {...SECTION_INFO.fatigue} />
           </div>
+          <div className="p-6">
           <div className="grid grid-cols-2 gap-4">
             <div className="text-center">
               <p className="text-xs text-muted-foreground font-medium mb-1">1ère moitié</p>
@@ -295,6 +313,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
           </div>
           <div className={`mt-3 p-2 rounded-xl text-center text-sm font-bold ${realData.fatigue.change_pct < -10 ? 'bg-rose-500/10 text-rose-500' : realData.fatigue.change_pct < 0 ? 'bg-amber-500/10 text-amber-500' : 'bg-emerald-500/10 text-emerald-500'}`}>
             {realData.fatigue.change_pct > 0 ? '+' : ''}{realData.fatigue.change_pct}% de variation
+          </div>
           </div>
         </motion.div>
       )}

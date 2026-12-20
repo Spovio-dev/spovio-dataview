@@ -1,4 +1,6 @@
 import { motion } from 'framer-motion';
+import { Gauge } from 'lucide-react';
+import { InfoPopup, SECTION_INFO } from './InfoPopup';
 
 interface CircularGaugeProps {
   value: number;
@@ -22,11 +24,16 @@ export function CircularGauge({ value, label, distribution }: CircularGaugeProps
       initial={{ opacity: 0, scale: 0.9 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.5 }}
-      className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+      className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
     >
-      <h3 className="font-extrabold mb-6 text-center tracking-wide text-foreground">
-        {label}
-      </h3>
+      <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-600">
+        <div className="flex items-center gap-2">
+          <Gauge className="w-4 h-4 text-white" />
+          <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>{label}</span>
+        </div>
+        <InfoPopup {...SECTION_INFO.intensite} />
+      </div>
+      <div className="p-6">
 
       <div className="flex justify-center mb-6">
         <div className="relative w-48 h-48">
@@ -91,6 +98,7 @@ export function CircularGauge({ value, label, distribution }: CircularGaugeProps
           </div>
           <span className="text-muted-foreground">{distribution?.eleve ?? 20}%</span>
         </div>
+      </div>
       </div>
     </motion.div>
   );

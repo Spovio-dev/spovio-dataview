@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Crosshair, BarChart3, Activity, RotateCw } from 'lucide-react';
+import { Crosshair, BarChart3, Activity, RotateCw, Map } from 'lucide-react';
+import { InfoPopup, SECTION_INFO } from './InfoPopup';
 import type { AnalyticsPlayer } from './PlayerSelector';
 
 interface HeatmapProps {
@@ -489,24 +490,28 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
       {/* Court Heatmap & Metrics Layout */}
       <div className="flex flex-col lg:flex-row gap-5">
         {/* Left: Seamless Court Heatmap Card & Quick Stats */}
-        <section className="flex-1 flex flex-col justify-between gap-4 p-4 sm:p-5 rounded-2xl bg-card border border-border/80 shadow-sm">
-          <div className="flex items-center justify-between">
+        <section className="flex-1 flex flex-col justify-between gap-0 rounded-2xl bg-card border border-border/80 shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between py-2.5 px-4 bg-gradient-to-r from-primary to-indigo-600">
             <div className="flex items-center gap-2">
-              <Crosshair size={14} className="text-primary" />
-              <span className="text-xs uppercase tracking-widest text-muted-foreground font-mono font-semibold">
+              <Map size={14} className="text-white" />
+              <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>
                 Heatmap Terrain
               </span>
             </div>
 
-            {/* Orientation Toggle Button */}
-            <button
-              onClick={() => setOrientation(prev => prev === 'vertical' ? 'horizontal' : 'vertical')}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-muted/50 hover:bg-muted text-xs font-mono font-medium border border-border/60 text-foreground transition-all cursor-pointer shadow-xs active:scale-95"
-            >
-              <RotateCw size={13} className="text-primary" />
-              <span>{orientation === 'vertical' ? 'Vertical ↕' : 'Horizontal ↔'}</span>
-            </button>
+            <div className="flex items-center gap-2">
+              {/* Orientation Toggle Button */}
+              <button
+                onClick={() => setOrientation(prev => prev === 'vertical' ? 'horizontal' : 'vertical')}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-xs font-mono font-medium border border-white/30 text-white transition-all cursor-pointer shadow-xs active:scale-95"
+              >
+                <RotateCw size={13} className="text-white" />
+                <span>{orientation === 'vertical' ? 'Vertical ↕' : 'Horizontal ↔'}</span>
+              </button>
+              <InfoPopup {...SECTION_INFO.heatmap} />
+            </div>
           </div>
+          <div className="p-4 sm:p-5 flex flex-col gap-4">
 
           {/* Court SVG - Scalable Mobile Size */}
           <div className="flex flex-col items-center justify-center flex-1 py-1 gap-3 w-full">
@@ -554,18 +559,20 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
               </div>
             ))}
           </div>
+          </div>
         </section>
 
         {/* Right: Metrics Panel */}
-        <aside className="lg:w-80 p-4 sm:p-5 flex flex-col gap-4 rounded-2xl bg-card/60 border border-border/60 shadow-sm">
-          {/* 4 Impact States Breakdown */}
-          <div className="flex flex-col gap-2.5">
-            <div className="flex items-center gap-2">
-              <BarChart3 size={14} className="text-primary" />
-              <span className="text-[11px] uppercase tracking-widest text-muted-foreground font-mono font-semibold">
-                Statut des Frappes %
-              </span>
+        <aside className="lg:w-80 flex flex-col gap-0 rounded-2xl bg-card/60 border border-border/60 shadow-sm overflow-hidden">
+          <div className="flex items-center justify-between px-3 py-2 bg-gradient-to-r from-cyan-500 to-blue-600">
+            <div className="flex items-center gap-1.5">
+              <BarChart3 size={13} className="text-white" />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Statut des Frappes</span>
             </div>
+            <InfoPopup {...SECTION_INFO.statut_frappes} />
+          </div>
+          {/* 4 Impact States Breakdown */}
+          <div className="flex flex-col gap-2.5 p-4 sm:p-5">
             <div className="flex flex-col gap-3">
               {displayData.zones.map((z) => (
                 <div key={z.label} className="flex flex-col gap-1">
@@ -593,18 +600,16 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
             </div>
           </div>
 
-          <div className="h-px w-full bg-border/50" />
+          <div className="flex items-center justify-between px-3 py-2 bg-gradient-to-r from-emerald-500 to-teal-600">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Valides vs Fautes</span>
+              <span className="text-[10px] font-mono text-white/80">{displayData.baselineRatio}%</span>
+            </div>
+            <InfoPopup {...SECTION_INFO.valides_fautes} />
+          </div>
 
           {/* Valid Shots vs Direct Faults Ratio */}
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] uppercase tracking-widest text-muted-foreground font-mono font-semibold">
-                Balles Valides vs Fautes
-              </span>
-              <span className="text-xs font-mono text-muted-foreground">
-                {displayData.baselineRatio}% valides
-              </span>
-            </div>
+          <div className="flex flex-col gap-2 px-4 sm:px-5 py-3">
             <div className="flex h-2.5 w-full rounded-full overflow-hidden gap-0.5">
               <div
                 style={{
@@ -635,16 +640,16 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
             </div>
           </div>
 
-          <div className="h-px w-full bg-border/50" />
+          <div className="flex items-center justify-between px-3 py-2 bg-gradient-to-r from-violet-500 to-purple-600">
+            <div className="flex items-center gap-1.5">
+              <Activity size={13} className="text-white" />
+              <span className="text-[10px] font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Score de Performance</span>
+            </div>
+            <InfoPopup {...SECTION_INFO.score_performance} />
+          </div>
 
           {/* Performance Index Callout */}
-          <div className="rounded-xl p-3.5 bg-primary/5 border border-primary/20 flex flex-col gap-1">
-            <div className="flex items-center gap-2 mb-0.5">
-              <Activity size={13} className="text-primary" />
-              <span className="text-[10px] uppercase tracking-widest text-muted-foreground font-mono font-semibold">
-                Score de Performance
-              </span>
-            </div>
+          <div className="flex flex-col gap-1 px-4 sm:px-5 py-3">
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-bold font-mono text-primary drop-shadow-[0_0_12px_hsl(var(--primary)/0.5)]">
                 {perfVal}%

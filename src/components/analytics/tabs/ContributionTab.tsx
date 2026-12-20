@@ -4,6 +4,7 @@ import { TrendingUp, TrendingDown, Target, Shield, Zap, AlertTriangle } from 'lu
 import { ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, Cell } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
+import { InfoPopup, SECTION_INFO } from '../InfoPopup';
 
 interface ContributionTabProps {
   player: AnalyticsPlayer;
@@ -69,6 +70,7 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
           subValue="Points gagnés grâce au joueur"
           badge={{ text: `${ralliesPlayed} rallies`, trend: 'check' }}
           color="emerald"
+          infoKey="contribution_positive"
         />
         <MetricCard
           icon={<TrendingDown className="w-4 h-4 text-rose-500" />}
@@ -76,6 +78,7 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
           value={`${negative}%`}
           subValue="Points perdus par le joueur"
           color="purple"
+          infoKey="contribution_negative"
         />
       </div>
 
@@ -85,14 +88,16 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <div className="flex items-center gap-2 mb-4">
-          <Target className="w-4 h-4 text-emerald-500" />
-          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-            Comment vous gagnez les points
-          </h3>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600">
+          <div className="flex items-center gap-2">
+            <Target className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Comment Vous Gagnez Les Points</span>
+          </div>
+          <InfoPopup {...SECTION_INFO.comment_gagner} />
         </div>
+        <div className="p-6">
         <div className="h-40">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={howWinData} layout="vertical" barSize={24}>
@@ -111,6 +116,7 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
             </BarChart>
           </ResponsiveContainer>
         </div>
+        </div>
       </motion.div>
 
       {/* How You Lose */}
@@ -118,14 +124,16 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <div className="flex items-center gap-2 mb-4">
-          <AlertTriangle className="w-4 h-4 text-rose-500" />
-          <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-            Comment vous perdez les points
-          </h3>
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-rose-500 to-red-600">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-white" />
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Comment Vous Perdez Les Points</span>
+          </div>
+          <InfoPopup {...SECTION_INFO.comment_perdre} />
         </div>
+        <div className="p-6">
         <div className="h-44">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={howLoseData} layout="vertical" barSize={24}>
@@ -144,6 +152,7 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
             </BarChart>
           </ResponsiveContainer>
         </div>
+        </div>
       </motion.div>
 
       {/* Net Approach (cross-CSV) */}
@@ -152,14 +161,16 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.25 }}
-          className="bg-card text-card-foreground border border-border rounded-2xl p-6 shadow-lg"
+          className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
         >
-          <div className="flex items-center gap-2 mb-4">
-            <Zap className="w-4 h-4 text-primary" />
-            <h3 className="font-bold tracking-wide" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-              Montées au Filet
-            </h3>
+          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-primary to-indigo-600">
+            <div className="flex items-center gap-2">
+              <Zap className="w-4 h-4 text-white" />
+              <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Montées Au Filet</span>
+            </div>
+            <InfoPopup {...SECTION_INFO.montees_filet} />
           </div>
+          <div className="p-6">
           <div className="grid grid-cols-3 gap-3">
             <div className="bg-primary/10 rounded-xl p-4 text-center">
               <p className="text-2xl font-extrabold text-primary">{data.net_approach.total}</p>
@@ -173,6 +184,7 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
               <p className={`text-2xl font-extrabold ${data.net_approach.win_pct >= 50 ? 'text-emerald-500' : 'text-amber-500'}`}>{data.net_approach.win_pct}%</p>
               <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Taux</p>
             </div>
+          </div>
           </div>
         </motion.div>
       )}
