@@ -2037,6 +2037,171 @@ def _compute_targeting_score(
 
 
 # ===================================================================
+# MATCH STATS – Grand Slam style team-level comparison
+# ===================================================================
+
+def compute_match_stats(
+    rallies: pd.DataFrame | None,
+    hits: pd.DataFrame,
+    player_frames: pd.DataFrame | None,
+    serves_selected: pd.DataFrame | None,
+) -> dict:
+    """Compute Grand-Slam-style team-level match statistics."""
+    empty: dict = {}
+    if rallies is None or rallies.empty or hits is None or hits.empty:
+        return empty
+
+    all_events = hits.copy()
+    all_events["frame"] = pd.to_numeric(all_events["frame"], errors="coerce")
+
+    # Filter match-phase rallies (exclude warm-up)
+    match_rally_nums: set | None = None
+    if serves_selected is not None and "phase" in serves_selected.columns:
+        match_serves = serves_selected[serves_selected["phase"] == "match"]
+        if "rally" in match_serves.columns:
+            match_rally_nums = set(match_serves["rally"].astype(int).tolist())
+
+    # Detect 2nd serves via position-based heuristic
+    second_serve_rallies: set[int] = set()
+    if player_frames is not None and not player_frames.empty:
+        pf_all = player_frames.copy()
+        pf_all["frame"] = pd.to_numeric(pf_all["frame"], errors="coerce")
+        prev_server = None
+        prev_side = None
+        for _, rally in rallies.sort_values("start_frame").iterrows():
+            srv = rally["server"]
+            sf = _safe_float(rally.get("start_frame"))
+            nearby = pf_all[
+                (pf_all["player"] == srv)
+                & (pf_all["frame"] >= sf - 10)
+                & (pf_all["frame"] <= sf + 10)
+            ]
+            if nearby.empty:
+                prev_server = srv
+                prev_side = None
+                continue
+            x = nearby.iloc[0]["x_m"]
+            cur_side = "R" if x >= COURT_WIDTH / 2 else "L"
+            if srv == prev_server and prev_side is not None and cur_side == prev_side:
+                second_serve_rallies.add(int(rally.get("rally", -1)))
+            prev_server = srv
+            prev_side = cur_side
+
+    # Analyse each rally
+    results: list[dict] = []
+    for _, rally in rallies.iterrows():
+        rally_num = int(rally.get("rally", 0))
+        if match_rally_nums is not None and rally_num not in match_rally_nums:
+            continue
+
+        sf = _safe_float(rally.get("start_frame"))
+        ef = _safe_float(rally.get("end_frame"))
+        if sf == 0 and ef == 0:
+            continue
+
+        rev = all_events[(all_events["frame"] >= sf) & (all_events["frame"] <= ef)]
+        player_hits = rev[rev["event"] == "player_hit"]
+        if player_hits.empty:
+            continue
+
+        server = str(rally.get("server", ""))
+        serving_team = PLAYER_TEAM.get(server, "")
+        is_2nd = rally_num in second_serve_rallies
+        is_ace = len(player_hits) == 1 and str(player_hits.iloc[0]["player"]) == server
+
+        last_hit = player_hits.iloc[-1]
+        last_hitter_team = PLAYER_TEAM.get(str(last_hit["player"]), "")
+
+        end_event = ""
+        last_idx = all_events.index.get_loc(last_hit.name) if last_hit.name in all_events.index else -1
+        if 0 <= last_idx < len(all_events) - 1:
+            end_event = str(all_events.iloc[last_idx + 1].get("event", ""))
+
+        if end_event == "net_hit" or end_event.startswith("wall_"):
+            winning_team = "B" if last_hitter_team == "A" else "A"
+        else:
+            winning_team = last_hitter_team if last_hitter_team else serving_team
+
+        results.append({
+            "serving_team": serving_team,
+            "winning_team": winning_team,
+            "is_2nd_serve": is_2nd,
+            "is_ace": is_ace,
+        })
+
+    if not results:
+        return empty
+
+    total_points = len(results)
+    stats: dict = {}
+
+    for team in ["A", "B"]:
+        opp = "B" if team == "A" else "A"
+        points_won = sum(1 for r in results if r["winning_team"] == team)
+
+        serve_pts = [r for r in results if r["serving_team"] == team]
+        serve_won = sum(1 for r in serve_pts if r["winning_team"] == team)
+
+        ret_pts = [r for r in results if r["serving_team"] == opp]
+        ret_won = sum(1 for r in ret_pts if r["winning_team"] == team)
+
+        first_s = [r for r in serve_pts if not r["is_2nd_serve"]]
+        second_s = [r for r in serve_pts if r["is_2nd_serve"]]
+        first_s_won = sum(1 for r in first_s if r["winning_team"] == team)
+        second_s_won = sum(1 for r in second_s if r["winning_team"] == team)
+
+        first_r = [r for r in ret_pts if not r["is_2nd_serve"]]
+        second_r = [r for r in ret_pts if r["is_2nd_serve"]]
+        first_r_won = sum(1 for r in first_r if r["winning_team"] == team)
+        second_r_won = sum(1 for r in second_r if r["winning_team"] == team)
+
+        aces = sum(1 for r in serve_pts if r["is_ace"] and r["winning_team"] == team)
+        double_faults = sum(1 for r in second_s if r["is_ace"] and r["winning_team"] != team)
+
+        streak = max_streak = 0
+        for r in results:
+            if r["winning_team"] == team:
+                streak += 1
+                max_streak = max(max_streak, streak)
+            else:
+                streak = 0
+
+        svc_games = ret_games = 0
+        cur = None
+        for r in results:
+            if r["serving_team"] != cur:
+                cur = r["serving_team"]
+                if cur == team:
+                    svc_games += 1
+                else:
+                    ret_games += 1
+
+        _p = lambda n, d: round(n / max(d, 1) * 100)
+        stats[team] = {
+            "points_won": points_won, "points_total": total_points,
+            "points_won_pct": _p(points_won, total_points),
+            "serve_won": serve_won, "serve_total": len(serve_pts),
+            "serve_won_pct": _p(serve_won, len(serve_pts)),
+            "return_won": ret_won, "return_total": len(ret_pts),
+            "return_won_pct": _p(ret_won, len(ret_pts)),
+            "longest_streak": max_streak,
+            "aces": aces, "double_faults": double_faults,
+            "first_serve_won": first_s_won, "first_serve_total": len(first_s),
+            "first_serve_won_pct": _p(first_s_won, len(first_s)),
+            "second_serve_won": second_s_won, "second_serve_total": len(second_s),
+            "second_serve_won_pct": _p(second_s_won, len(second_s)),
+            "service_games": svc_games,
+            "first_return_won": first_r_won, "first_return_total": len(first_r),
+            "first_return_won_pct": _p(first_r_won, len(first_r)),
+            "second_return_won": second_r_won, "second_return_total": len(second_r),
+            "second_return_won_pct": _p(second_r_won, len(second_r)),
+            "return_games": ret_games,
+        }
+
+    return stats
+
+
+# ===================================================================
 # MASTER: compute everything for one match
 # ===================================================================
 
@@ -2176,6 +2341,9 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
         team_data[t] = compute_team(pf, hits, rallies, t)
         team_data[t]["coordination"] = compute_team_coordination(pf, t)
 
+    # Grand-Slam-style match stats
+    match_stats = compute_match_stats(rallies, hits, pf, serves_selected)
+
     return {
         "analytics": {
             "match_id": "",
@@ -2193,6 +2361,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "contribution": contribution_data,
             "serve_returns": serve_returns_data,
             "team": team_data,
+            "match_stats": match_stats,
             "summary": summary_data,
             "enriched": enriched_data,
             "radar": radar_data,

@@ -868,7 +868,7 @@ function PadelCourtCanvas({ isHorizontal, trajectories }: PadelCourtCanvasProps)
       className={
         isHorizontal
           ? "w-full max-w-[620px] md:max-w-[700px] lg:max-w-[760px] h-auto rounded-xl select-none shadow-md"
-          : "w-full max-w-[320px] xs:max-w-[360px] sm:max-w-[420px] h-auto max-h-[540px] rounded-xl select-none shadow-md"
+          : "w-full max-w-[280px] sm:max-w-[360px] md:max-w-[420px] h-auto max-h-[540px] rounded-xl select-none shadow-md"
       }
       style={{ aspectRatio: isHorizontal ? '476 / 250' : '250 / 476' }}
     />
@@ -1274,42 +1274,78 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
 
         {/* Padel Court Directional Trajectory Map Canvas */}
         <div className="relative w-full rounded-2xl overflow-hidden bg-gradient-to-b from-card to-muted/20 border border-border/70 p-2.5 sm:p-4 flex flex-col items-center justify-center shadow-xl">
-          <div className={`flex w-full ${!isHorizontal && hasRealTrajectories && matchDuration > 0 ? 'flex-row items-stretch justify-center gap-2' : 'items-center justify-center'}`}>
+          <div className={`flex w-full ${!isHorizontal && hasRealTrajectories && matchDuration > 0 ? 'flex-col sm:flex-row items-center sm:items-stretch justify-center gap-2' : 'items-center justify-center'}`}>
             <PadelCourtCanvas isHorizontal={isHorizontal} trajectories={activeTrajectories} />
             {!isHorizontal && hasRealTrajectories && matchDuration > 0 && (
-              <div className="flex flex-col items-center py-2 shrink-0 gap-1.5">
-                <button
-                  onClick={() => { setIsTimeFilterActive(!isTimeFilterActive); if (!isTimeFilterActive) setTimeSliderValue(100); }}
-                  className={`flex items-center justify-center w-8 h-8 rounded-xl text-[10px] font-mono font-semibold transition-all cursor-pointer border ${
-                    isTimeFilterActive
-                      ? 'bg-primary/10 text-primary border-primary/30'
-                      : 'bg-muted/50 text-muted-foreground border-border/60 hover:text-foreground hover:bg-muted'
-                  }`}
-                  title="Timeline"
-                >
-                  <Clock size={14} />
-                </button>
-                {isTimeFilterActive && (
-                  <>
-                    <span className="text-[8px] font-mono text-muted-foreground px-1 py-0.5 rounded bg-muted/60 border border-border/40 whitespace-nowrap">
-                      {activeTrajectories.length}/{allTrajs.length}
-                    </span>
-                    <span className="text-[9px] font-mono text-muted-foreground whitespace-nowrap">0:00</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={timeSliderValue}
-                      onChange={(e) => setTimeSliderValue(Number(e.target.value))}
-                      className="flex-1 accent-primary cursor-pointer"
-                      style={{ writingMode: 'vertical-lr' as any }}
-                    />
-                    <span className="text-[9px] font-mono text-primary font-bold whitespace-nowrap">
-                      {formatTime((timeSliderValue / 100) * matchDuration)}
-                    </span>
-                  </>
-                )}
-              </div>
+              <>
+                {/* Desktop: vertical timeline beside court */}
+                <div className="hidden sm:flex flex-col items-center py-2 shrink-0 gap-1.5">
+                  <button
+                    onClick={() => { setIsTimeFilterActive(!isTimeFilterActive); if (!isTimeFilterActive) setTimeSliderValue(100); }}
+                    className={`flex items-center justify-center w-8 h-8 rounded-xl text-[10px] font-mono font-semibold transition-all cursor-pointer border ${
+                      isTimeFilterActive
+                        ? 'bg-primary/10 text-primary border-primary/30'
+                        : 'bg-muted/50 text-muted-foreground border-border/60 hover:text-foreground hover:bg-muted'
+                    }`}
+                    title="Timeline"
+                  >
+                    <Clock size={14} />
+                  </button>
+                  {isTimeFilterActive && (
+                    <>
+                      <span className="text-[8px] font-mono text-muted-foreground px-1 py-0.5 rounded bg-muted/60 border border-border/40 whitespace-nowrap">
+                        {activeTrajectories.length}/{allTrajs.length}
+                      </span>
+                      <span className="text-[9px] font-mono text-muted-foreground whitespace-nowrap">0:00</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={timeSliderValue}
+                        onChange={(e) => setTimeSliderValue(Number(e.target.value))}
+                        className="flex-1 accent-primary cursor-pointer"
+                        style={{ writingMode: 'vertical-lr' as any }}
+                      />
+                      <span className="text-[9px] font-mono text-primary font-bold whitespace-nowrap">
+                        {formatTime((timeSliderValue / 100) * matchDuration)}
+                      </span>
+                    </>
+                  )}
+                </div>
+                {/* Mobile: horizontal timeline below court */}
+                <div className="flex sm:hidden items-center gap-2 w-full mt-1">
+                  <button
+                    onClick={() => { setIsTimeFilterActive(!isTimeFilterActive); if (!isTimeFilterActive) setTimeSliderValue(100); }}
+                    className={`flex items-center justify-center w-8 h-8 rounded-xl text-[10px] font-mono font-semibold transition-all cursor-pointer border shrink-0 ${
+                      isTimeFilterActive
+                        ? 'bg-primary/10 text-primary border-primary/30'
+                        : 'bg-muted/50 text-muted-foreground border-border/60 hover:text-foreground hover:bg-muted'
+                    }`}
+                    title="Timeline"
+                  >
+                    <Clock size={14} />
+                  </button>
+                  {isTimeFilterActive && (
+                    <>
+                      <span className="text-[9px] font-mono text-muted-foreground whitespace-nowrap">0:00</span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={timeSliderValue}
+                        onChange={(e) => setTimeSliderValue(Number(e.target.value))}
+                        className="flex-1 h-1.5 accent-primary cursor-pointer"
+                      />
+                      <span className="text-[9px] font-mono text-primary font-bold whitespace-nowrap">
+                        {formatTime((timeSliderValue / 100) * matchDuration)}
+                      </span>
+                      <span className="text-[8px] font-mono text-muted-foreground px-1 py-0.5 rounded bg-muted/60 border border-border/40 whitespace-nowrap">
+                        {activeTrajectories.length}/{allTrajs.length}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </>
             )}
           </div>
 
