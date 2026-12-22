@@ -116,19 +116,95 @@ def _y_to_zone(y: float, team: str) -> float:
 # Data loading helpers
 # ===================================================================
 
+CSV_SIGNATURES: list[tuple[str, set[str], set[str]]] = [
+    # (key, required_columns, forbidden_columns)
+    # Order matters: more specific signatures first
+    ("serves_selected", {"frame_hit", "team", "side", "phase", "rally"}, set()),
+    ("serves_all", {"frame_hit", "team", "side", "phase", "status"}, {"rally", "reject_reason"}),
+    ("rallies_selected", {"rally", "server", "start_frame", "end_frame"}, set()),
+    ("players_frames", {"player", "x_m", "y_m", "speed_ms"}, set()),
+    ("players_heatmap_cells", {"player", "x_from_m", "y_from_m", "seconds"}, set()),
+    ("ball3d_xyz", {"X_m", "Y_m", "Z_m"}, {"player", "event"}),
+    ("hits_rich", {"frame", "player", "kind", "confidence", "team_repeat"}, set()),
+    ("hits_events", {"frame", "player"}, {"rally", "x_m", "y_m", "speed_ms", "x_from_m"}),
+    ("all_events", {"frame", "event"}, {"player", "rally", "x_from_m"}),
+    ("net_passes", {"sender", "receiver", "direction"}, set()),
+    ("player_hand", {"player", "hand"}, {"frame", "x_m"}),
+    ("players_stats", {"player", "team", "distance_m"}, {"frame"}),
+]
+
+COLUMN_ALIASES: dict[str, list[str]] = {
+    "event": ["type", "event_type"],
+    "player": ["player_id", "joueur", "id_player"],
+    "frame": ["frame_num", "frame_id", "image"],
+    "speed_out_ms": ["speed_after", "vitesse_sortie"],
+    "speed_in_ms": ["speed_before", "vitesse_entree"],
+    "X": ["ball_X", "x", "pos_x", "ball_x"],
+    "Y": ["ball_Y", "y", "pos_y", "ball_y"],
+    "Z": ["ball_Z", "z", "pos_z", "ball_z"],
+    "x_m": ["x", "pos_x"],
+    "y_m": ["y", "pos_y"],
+    "speed_ms": ["speed", "vitesse"],
+    "rally": ["rally_num", "rally_id"],
+    "server": ["serveur"],
+    "start_frame": ["frame_start", "debut_frame"],
+    "end_frame": ["frame_end", "fin_frame"],
+    "team": ["equipe", "team_id"],
+    "side": ["cote"],
+    "phase": ["match_phase"],
+    "stroke": ["coup", "shot_type"],
+    "confidence": ["conf", "score"],
+    "hand": ["main", "hand_side"],
+    "direction": ["dir"],
+    "sender": ["envoyeur", "hitter"],
+    "receiver": ["receveur", "catcher"],
+    "distance_m": ["distance", "dist_m"],
+}
+
+
+def _normalize_columns(df: pd.DataFrame) -> pd.DataFrame:
+    """Rename columns using COLUMN_ALIASES so downstream code sees canonical names."""
+    col_map = {}
+    existing = set(df.columns)
+    for canonical, aliases in COLUMN_ALIASES.items():
+        if canonical in existing:
+            continue
+        for alias in aliases:
+            if alias in existing and alias not in col_map:
+                col_map[alias] = canonical
+                break
+    if col_map:
+        df = df.rename(columns=col_map)
+    return df
+
+
+def _detect_csv_type(cols: set[str]) -> str | None:
+    """Detect CSV type from column names. Returns the key or None."""
+    for key, required, forbidden in CSV_SIGNATURES:
+        if forbidden and forbidden & cols:
+            continue
+        if required <= cols:
+            return key
+    return None
+
+
 def load_csvs(data_dir: str) -> dict[str, pd.DataFrame]:
-    """Load CSVs from *data_dir* (flat or with subdirectories)."""
+    """Load CSVs from *data_dir* using column-based detection.
+
+    Each CSV is read, its columns are normalized via COLUMN_ALIASES,
+    then matched to a CSV type by its column signature.
+    Falls back to filename-based matching for unrecognized files.
+    """
     import os
     import re
 
-    mapping = {
+    mapping: dict[str, pd.DataFrame | None] = {
         "players_heatmap_cells": None,
         "players_frames": None,
         "hits_events": None,
         "ball3d_xyz": None,
         "all_events": None,
         "rallies_selected": None,
-        # New enriched CSVs (optional — may not exist for every match)
         "hits_rich": None,
         "net_passes": None,
         "player_hand": None,
@@ -137,50 +213,75 @@ def load_csvs(data_dir: str) -> dict[str, pd.DataFrame]:
         "serves_all": None,
     }
 
-    # Collect all CSVs (flat + one level of subdirectories)
-    csv_files: list[tuple[str, str]] = []  # (full_path, normalized_name)
+    csv_files: list[tuple[str, str]] = []
     for root, _dirs, files in os.walk(data_dir):
         for fname in sorted(files):
             if not fname.endswith(".csv"):
                 continue
-            low = fname.lower().replace(" ", "").replace("(", "").replace(")", "")
-            low = re.sub(r'[\d]+\.csv$', '.csv', low)
-            csv_files.append((os.path.join(root, fname), low))
+            csv_files.append((os.path.join(root, fname), fname))
 
-    # Match keys to files — order matters: specific keys first
-    # hits_rich must NOT match hits_events or hit_candidates
-    for fpath, low in csv_files:
+    # Phase 1: filename-based matching (handles well-named files)
+    unmatched_p1: list[tuple[str, str]] = []
+    for fpath, fname in csv_files:
+        low = fname.lower().replace(" ", "").replace("(", "").replace(")", "")
+        low = re.sub(r'[\d]+\.csv$', '.csv', low)
+        matched = False
         for key in mapping:
             if mapping[key] is not None:
                 continue
             if key == "hits_rich":
                 if "hits" in low and "events" not in low and "candidates" not in low and "audio" not in low:
-                    mapping[key] = pd.read_csv(fpath)
-                continue
-            if key == "net_passes":
-                if "net" in low and "pass" in low:
-                    mapping[key] = pd.read_csv(fpath)
-                continue
-            if key == "player_hand":
-                if "player" in low and "hand" in low:
-                    mapping[key] = pd.read_csv(fpath)
-                continue
-            if key == "players_stats":
-                if "players" in low and "stats" in low:
-                    mapping[key] = pd.read_csv(fpath)
+                    mapping[key] = _normalize_columns(pd.read_csv(fpath))
+                    matched = True
                 continue
             if key == "serves_selected":
                 if "serves" in low and "selected" in low:
-                    mapping[key] = pd.read_csv(fpath)
+                    mapping[key] = _normalize_columns(pd.read_csv(fpath))
+                    matched = True
                 continue
             if key == "serves_all":
-                if "serves" in low and "all" in low:
-                    mapping[key] = pd.read_csv(fpath)
+                if "serves" in low and ("all" in low or "fused" in low):
+                    mapping[key] = _normalize_columns(pd.read_csv(fpath))
+                    matched = True
+                continue
+            if key == "net_passes":
+                if "net" in low and "pass" in low:
+                    mapping[key] = _normalize_columns(pd.read_csv(fpath))
+                    matched = True
+                continue
+            if key == "player_hand":
+                if "player" in low and "hand" in low:
+                    mapping[key] = _normalize_columns(pd.read_csv(fpath))
+                    matched = True
+                continue
+            if key == "players_stats":
+                if "players" in low and "stats" in low:
+                    mapping[key] = _normalize_columns(pd.read_csv(fpath))
+                    matched = True
                 continue
             parts = key.split("_")
             if all(p in low for p in parts):
-                mapping[key] = pd.read_csv(fpath)
+                mapping[key] = _normalize_columns(pd.read_csv(fpath))
+                matched = True
                 break
+        if not matched:
+            unmatched_p1.append((fpath, fname))
+
+    # Phase 2: column-based detection for misnamed/unknown files
+    for fpath, fname in unmatched_p1:
+        try:
+            df = pd.read_csv(fpath, nrows=0)
+        except Exception:
+            continue
+        cols_raw = set(df.columns)
+        detected = _detect_csv_type(cols_raw)
+        if detected is None:
+            norm_df = _normalize_columns(df)
+            cols_norm = set(norm_df.columns)
+            detected = _detect_csv_type(cols_norm)
+        if detected and mapping.get(detected) is None:
+            full_df = pd.read_csv(fpath)
+            mapping[detected] = _normalize_columns(full_df)
 
     return mapping
 
