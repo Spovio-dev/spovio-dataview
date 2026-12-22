@@ -1114,11 +1114,11 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         wall_X10: 'Vitre latérale',
         player_hit: 'Retour direct',
       };
-      // Scale real court coords (0-10m x 0-20m) to SVG coords (~0-250 x ~0-470)
+      // Scale real court coords (0-10m x 0-20m) to canvas court area (18,18)→(232,458)
       // Per-hit normalization: if hit starts from far side (Y>10), rotate 180°
       // so ALL trajectories start from the bottom half
-      const scaleX = (x: number) => (x / 10.0) * 250;
-      const scaleY = (y: number) => ((20.0 - y) / 20.0) * 470;
+      const scaleX = (x: number) => 18 + (x / 10.0) * 214;
+      const scaleY = (y: number) => 18 + ((20.0 - y) / 20.0) * 440;
 
       const realTrajs: TrajectoryItem[] = realData.trajectories.map((t: any, i: number) => {
         const flip = t.startY > 10;
