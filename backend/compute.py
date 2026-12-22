@@ -104,10 +104,11 @@ def _is_filet(y: float, team: str) -> bool:
 def _y_to_zone(y: float, team: str) -> float:
     """Map y coordinate to zone 0–3 (0=fond, 1.5=mi-court, 3=filet)."""
     if team == "A":
-        # team A back is high Y
-        zone = (20.0 - y) / 20.0 * 3.0
+        # Team A: y=0 back wall (fond), y=10 net (filet)
+        zone = y / 10.0 * 3.0
     else:
-        zone = y / 20.0 * 3.0
+        # Team B: y=20 back wall (fond), y=10 net (filet)
+        zone = (20.0 - y) / 10.0 * 3.0
     return max(0.0, min(3.0, zone))
 
 
@@ -133,6 +134,7 @@ def load_csvs(data_dir: str) -> dict[str, pd.DataFrame]:
         "player_hand": None,
         "players_stats": None,
         "serves_selected": None,
+        "serves_all": None,
     }
 
     # Collect all CSVs (flat + one level of subdirectories)
@@ -169,6 +171,10 @@ def load_csvs(data_dir: str) -> dict[str, pd.DataFrame]:
                 continue
             if key == "serves_selected":
                 if "serves" in low and "selected" in low:
+                    mapping[key] = pd.read_csv(fpath)
+                continue
+            if key == "serves_all":
+                if "serves" in low and "all" in low:
                     mapping[key] = pd.read_csv(fpath)
                 continue
             parts = key.split("_")
@@ -253,13 +259,15 @@ def compute_position(
         ys = in_play_rows["y_m"].values
         n_frames = len(ys)
         if team == "A":
-            defense = np.sum(ys < 7.0)
-            transition = np.sum((ys >= 7.0) & (ys < 13.0))
-            attack = np.sum(ys >= 13.0)
+            # Team A plays y=0..10, net at y=10
+            defense = np.sum(ys < 4.0)
+            transition = np.sum((ys >= 4.0) & (ys < 7.0))
+            attack = np.sum(ys >= 7.0)
         else:
-            defense = np.sum(ys > 13.0)
-            transition = np.sum((ys > 7.0) & (ys <= 13.0))
-            attack = np.sum(ys <= 7.0)
+            # Team B plays y=10..20, net at y=10
+            defense = np.sum(ys > 16.0)
+            transition = np.sum((ys > 13.0) & (ys <= 16.0))
+            attack = np.sum(ys <= 13.0)
         zones = {
             "attack_pct": round(float(attack) / n_frames * 100, 1),
             "defense_pct": round(float(defense) / n_frames * 100, 1),
@@ -565,16 +573,16 @@ def _detect_sprints(pdf: pd.DataFrame) -> dict:
     total_dist = round(sum(s["distance_m"] for s in sprints))
     max_speed = round(max((s["max_speed_ms"] for s in sprints), default=0) * 3.6, 1)
 
-    short = sum(1 for s in sprints if s["duration_s"] <= 2.0)
-    long_ = count - short
+    short = sum(1 for s in sprints if s["duration_s"] <= 1.0)
+    long_ = sum(1 for s in sprints if 1.0 < s["duration_s"] <= 3.0)
 
     return {
         "count": count,
         "distance_m": total_dist,
         "max_speed_kmh": max_speed,
         "duration_split": {
-            "short_0_2s": round(short / count * 100) if count else 0,
-            "long_2_4s": round(long_ / count * 100) if count else 0,
+            "short_0_1s": round(short / count * 100) if count else 0,
+            "long_1_3s": round(long_ / count * 100) if count else 0,
         },
     }
 
@@ -2219,6 +2227,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
     player_hand = csvs.get("player_hand")
     players_stats = csvs.get("players_stats")
     serves_selected = csvs.get("serves_selected")
+    serves_all = csvs.get("serves_all")
 
     if pf is None or hits is None:
         raise ValueError("players_frames and hits_events CSVs are required")
@@ -2259,6 +2268,50 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
         for col in ["stroke", "speed_out_ms", "speed_in_ms"]:
             if col not in hits.columns:
                 hits[col] = np.nan
+
+    # --- Build rallies for teams missing from rallies_selected ---
+    # serves_all may contain serves from teams rejected by the pipeline
+    if serves_all is not None and not serves_all.empty and rallies is not None:
+        existing_servers = set(rallies["server"].unique()) if not rallies.empty else set()
+        all_players = {"J1", "J2", "J3", "J4"}
+        missing_servers = all_players - existing_servers
+        if missing_servers:
+            match_serves = serves_all[serves_all["phase"] == "match"].copy()
+            match_serves["server"] = match_serves["serve_player"].apply(
+                lambda v: f"J{int(float(v))}" if pd.notna(v) else ""
+            )
+            far_serves = match_serves[match_serves["server"].isin(missing_servers)].sort_values("frame_hit")
+            if not far_serves.empty:
+                new_rallies = []
+                far_list = far_serves.reset_index(drop=True)
+                max_frame = int(pf["frame"].max()) if "frame" in pf.columns else 999999
+                for i, row in far_list.iterrows():
+                    sf = int(row["frame_hit"])
+                    if i + 1 < len(far_list):
+                        ef = int(far_list.iloc[i + 1]["frame_hit"]) - 1
+                    else:
+                        ef = max_frame
+                    next_rally = rallies[rallies["start_frame"] > sf]
+                    if not next_rally.empty:
+                        ef = min(ef, int(next_rally.iloc[0]["start_frame"]) - 1)
+                    duration = round((ef - sf) / FPS, 2)
+                    new_rallies.append({
+                        "rally": int(rallies["rally"].max()) + i + 1 if not rallies.empty else i + 1,
+                        "server": row["server"],
+                        "serve_num": int(row.get("num", i + 1)),
+                        "start_frame": sf,
+                        "end_frame": ef,
+                        "start_s": round(sf / FPS, 2),
+                        "end_s": round(ef / FPS, 2),
+                        "duration_s": duration,
+                        "end_reason": "estimated",
+                        "team": str(row.get("team", "")),
+                        "side": str(row.get("side", "")),
+                    })
+                if new_rallies:
+                    extra = pd.DataFrame(new_rallies)
+                    rallies = pd.concat([rallies, extra], ignore_index=True)
+                    rallies = rallies.sort_values("start_frame").reset_index(drop=True)
 
     # Ensure numeric types
     pf["speed_ms"] = pd.to_numeric(pf.get("speed_ms"), errors="coerce")

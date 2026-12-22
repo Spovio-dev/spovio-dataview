@@ -170,7 +170,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
     title: 'Sprints',
     paragraphs: [
       'Nombre de sprints que vous avez effectués (accélérations rapides au-dessus d\'un seuil de vitesse), votre distance totale de sprint et votre vitesse max.',
-      'La distribution par durée (0-2s, 2-4s, 4s+) indique si vos efforts sont courts et explosifs ou plus soutenus.',
+      'La distribution par durée (0-1s, 1-3s) indique si vos efforts sont courts et explosifs ou plus soutenus.',
     ],
   },
   charge_physique: {

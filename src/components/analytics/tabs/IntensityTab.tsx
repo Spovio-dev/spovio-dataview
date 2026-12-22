@@ -22,8 +22,8 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
       const sp = realData.sprints || {};
       const sd = realData.sprint_distribution || {};
       const count = sp.count || 0;
-      const sPct = sd.short_0_2s || 78;
-      const lPct = sd.long_2_4s || (100 - sPct);
+      const sPct = sd.short_0_1s || 78;
+      const lPct = sd.long_1_3s || (100 - sPct);
       const shortS = Math.round(count * sPct / 100);
       const longS = Math.max(0, count - shortS);
 
@@ -142,7 +142,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
             <span>Distribution durée sprints :</span>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-sm">0-2s ({shortSprints} sprints)</span>
+            <span className="text-sm">0-1s ({shortSprints} sprints)</span>
             <div className="flex items-center gap-2">
               <div className="w-32 h-2 bg-muted rounded-full overflow-hidden">
                 <motion.div
@@ -156,7 +156,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
             </div>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-sm">2-4s ({longSprints} sprints)</span>
+            <span className="text-sm">1-3s ({longSprints} sprints)</span>
             <div className="flex items-center gap-2">
               <div className="w-32 h-2 bg-muted rounded-full overflow-hidden">
                 <motion.div

@@ -66,6 +66,26 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
 
   return (
     <div className="space-y-6">
+      {serveCount === 0 ? (
+        <motion.div
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
+        >
+          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-primary to-indigo-600">
+            <div className="flex items-center gap-2">
+              <Shield className="w-4 h-4 text-white" />
+              <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Services</span>
+            </div>
+          </div>
+          <div className="p-6 text-center">
+            <RotateCw className="w-10 h-10 text-cyan-500 mx-auto mb-3" />
+            <p className="text-sm font-bold text-foreground">Ce joueur est receveur dans ce match</p>
+            <p className="text-xs text-muted-foreground mt-1">Aucun service effectué — consultez la section Retours ci-dessous</p>
+          </div>
+        </motion.div>
+      ) : (
+      <>
       {/* Serve Overview Cards */}
       <div className="grid grid-cols-2 gap-4">
         <MetricCard
@@ -180,7 +200,8 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
         </div>
         </div>
       </motion.div>
-
+      </>
+      )}
 
       {/* Returns */}
       <motion.div
