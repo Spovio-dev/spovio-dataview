@@ -1188,7 +1188,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         transition={{ delay: 0.1 }}
         className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-violet-500 to-purple-600">
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-primary to-indigo-600">
           <div className="flex items-center gap-2">
             <Target className="w-4 h-4 text-white" />
             <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Trajectoires & Cibles Adverses</span>
@@ -1397,7 +1397,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         animate={{ opacity: 1, y: 0 }}
         className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-teal-500 to-emerald-600">
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600">
           <div className="flex items-center gap-2">
             <Activity className="w-4 h-4 text-white" />
             <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>
@@ -1567,7 +1567,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
             {(contact?.total_analyzed > 0 || teamRepeat?.count > 0) && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}
                 className="bg-card text-card-foreground border border-border rounded-2xl shadow-sm overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-teal-500 to-emerald-600">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600">
                   <div className="flex items-center gap-2">
                     <Sparkles className="w-4 h-4 text-white" />
                     <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Qualité de Contact</span>
@@ -1603,7 +1603,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
             {targeting?.targets_pct && Object.keys(targeting.targets_pct).length > 0 && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }}
                 className="bg-card text-card-foreground border border-border rounded-2xl shadow-sm overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-600">
+                <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
                   <div className="flex items-center gap-2">
                     <Target className="w-4 h-4 text-white" />
                     <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Ciblage Adversaire</span>

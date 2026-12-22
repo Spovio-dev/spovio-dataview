@@ -26,7 +26,7 @@ export function CircularGauge({ value, label, distribution }: CircularGaugeProps
       transition={{ duration: 0.5 }}
       className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
     >
-      <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-600">
+      <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
         <div className="flex items-center gap-2">
           <Gauge className="w-4 h-4 text-white" />
           <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>{label}</span>

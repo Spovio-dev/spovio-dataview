@@ -223,7 +223,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
         transition={{ delay: 0.4 }}
         className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
       >
-        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-600">
+        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
           <div className="flex items-center gap-2">
             <Zap className="w-4 h-4 text-white" />
             <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Accélération & Décélération</span>
@@ -257,7 +257,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
           transition={{ delay: 0.5 }}
           className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
         >
-          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-amber-500 to-yellow-600">
+          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
             <div className="flex items-center gap-2">
               <Timer className="w-4 h-4 text-white" />
               <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Temps De Réaction</span>
@@ -293,7 +293,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
           transition={{ delay: 0.55 }}
           className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
         >
-          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-rose-500 to-pink-600">
+          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-primary to-indigo-600">
             <div className="flex items-center gap-2">
               <TrendingDown className="w-4 h-4 text-white" />
               <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Fatigue (Vitesse Moy. Par Moitié)</span>

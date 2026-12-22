@@ -299,7 +299,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
           transition={{ delay: 0.15 }}
           className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
         >
-          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-teal-500 to-emerald-600">
+          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600">
             <div className="flex items-center gap-2">
               <Ruler className="w-4 h-4 text-white" />
               <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Distance Entre Partenaires</span>
@@ -451,7 +451,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
           transition={{ delay: 0.3 }}
           className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
         >
-          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-violet-500 to-purple-600">
+          <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-primary to-indigo-600">
             <div className="flex items-center gap-2">
               <Target className="w-4 h-4 text-white" />
               <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Coordination Spatiale</span>

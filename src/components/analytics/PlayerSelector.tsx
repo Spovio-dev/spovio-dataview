@@ -47,7 +47,7 @@ export function PlayerSelector({ players, selectedPlayer, onSelectPlayer }: Play
             >
               {/* Gradient Banner */}
               <div className={`flex items-center justify-between px-2.5 sm:px-3 py-1.5 bg-gradient-to-r ${
-                isUser ? 'from-primary to-indigo-600' : isTeamA ? 'from-cyan-500 to-blue-600' : 'from-amber-500 to-orange-600'
+                isUser ? 'from-primary to-indigo-600' : isTeamA ? 'from-cyan-500 to-blue-600' : 'from-emerald-500 to-teal-600'
               }`}>
                 <div className="flex items-center gap-1.5 truncate pr-1">
                   {isUser && (

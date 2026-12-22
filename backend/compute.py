@@ -2223,6 +2223,43 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
     if pf is None or hits is None:
         raise ValueError("players_frames and hits_events CSVs are required")
 
+    # --- Normalize hits: merge hits_events + all_events into unified df ---
+    if "event" not in hits.columns:
+        # New CSV format: hits_events has "kind" column, not "event"
+        if "kind" in hits.columns:
+            hits = hits[hits["kind"].isin(["hit", "hit_unconfirmed"])].copy()
+        hits["event"] = "player_hit"
+        # Rename speed columns to match expected names
+        if "speed_after" in hits.columns and "speed_out_ms" not in hits.columns:
+            hits = hits.rename(columns={"speed_after": "speed_out_ms", "speed_before": "speed_in_ms"})
+        # Map ball_X/ball_Y → X/Y for consistency with all_events
+        if "ball_X" in hits.columns and "X" not in hits.columns:
+            hits = hits.rename(columns={"ball_X": "X", "ball_Y": "Y"})
+        # Normalize player column: 1.0 → "J1", 2.0 → "J2", etc.
+        if "player" in hits.columns:
+            hits["player"] = hits["player"].apply(
+                lambda v: f"J{int(float(v))}" if pd.notna(v) and str(v).replace('.', '', 1).isdigit() else v
+            )
+        # Merge with all_events (ball events) if available
+        if events is not None and not events.empty:
+            # Parse time column → t_s (t_sub is NOT seconds, it's sub-frame counter)
+            if "t_s" not in events.columns and "time" in events.columns:
+                def _parse_time_str(t):
+                    try:
+                        parts = str(t).split(":")
+                        return int(parts[0]) * 60 + float(parts[1])
+                    except Exception:
+                        return np.nan
+                events["t_s"] = events["time"].apply(_parse_time_str)
+            # Keep ALL columns from hits; concat with all_events (pandas fills NaN for missing cols)
+            hits = pd.concat([hits, events], ignore_index=True)
+        hits["frame"] = pd.to_numeric(hits["frame"], errors="coerce")
+        hits = hits.sort_values("frame").reset_index(drop=True)
+        # Ensure expected columns exist (may be absent in new CSV format)
+        for col in ["stroke", "speed_out_ms", "speed_in_ms"]:
+            if col not in hits.columns:
+                hits[col] = np.nan
+
     # Ensure numeric types
     pf["speed_ms"] = pd.to_numeric(pf.get("speed_ms"), errors="coerce")
     pf["t"] = pd.to_numeric(pf.get("t"), errors="coerce")

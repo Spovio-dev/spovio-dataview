@@ -640,7 +640,7 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
             </div>
           </div>
 
-          <div className="flex items-center justify-between px-3 py-2 bg-gradient-to-r from-violet-500 to-purple-600">
+          <div className="flex items-center justify-between px-3 py-2 bg-gradient-to-r from-primary to-indigo-600">
             <div className="flex items-center gap-1.5">
               <Activity size={13} className="text-white" />
               <span className="text-[10px] font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Score de Performance</span>
