@@ -2053,6 +2053,7 @@ def compute_match_stats(
     hits: pd.DataFrame,
     player_frames: pd.DataFrame | None,
     serves_selected: pd.DataFrame | None,
+    serves_all: pd.DataFrame | None = None,
 ) -> dict:
     """Compute Grand-Slam-style team-level match statistics."""
     empty: dict = {}
@@ -2068,6 +2069,12 @@ def compute_match_stats(
         match_serves = serves_selected[serves_selected["phase"] == "match"]
         if "rally" in match_serves.columns:
             match_rally_nums = set(match_serves["rally"].astype(int).tolist())
+
+    # Include far-team rallies constructed from serves_all
+    if match_rally_nums is not None and "end_reason" in rallies.columns:
+        estimated = rallies[rallies["end_reason"] == "estimated"]
+        if not estimated.empty:
+            match_rally_nums |= set(estimated["rally"].astype(int).tolist())
 
     # Detect 2nd serves via position-based heuristic
     second_serve_rallies: set[int] = set()
@@ -2432,7 +2439,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
         team_data[t]["coordination"] = compute_team_coordination(pf, t)
 
     # Grand-Slam-style match stats
-    match_stats = compute_match_stats(rallies, hits, pf, serves_selected)
+    match_stats = compute_match_stats(rallies, hits, pf, serves_selected, serves_all)
 
     return {
         "analytics": {
