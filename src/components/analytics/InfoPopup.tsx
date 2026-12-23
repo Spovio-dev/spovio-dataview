@@ -50,7 +50,7 @@ export function InfoPopup({ title, paragraphs, variant = 'banner' }: InfoPopupPr
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9 }}
                 transition={{ duration: 0.2 }}
-                className="w-full max-w-sm bg-card border border-border rounded-xl shadow-2xl overflow-hidden"
+                className="w-full max-w-[calc(100vw-2rem)] sm:max-w-sm bg-card border border-border rounded-xl shadow-2xl overflow-hidden"
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">

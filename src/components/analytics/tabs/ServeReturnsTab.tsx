@@ -179,14 +179,14 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
           <InfoPopup {...SECTION_INFO.direction_service} />
         </div>
         <div className="p-6">
-        <div className="space-y-3">
+        <div className="space-y-4">
           {aimingData.map((d) => (
             <div key={d.name}>
-              <div className="flex justify-between text-xs mb-1">
-                <span className="text-muted-foreground font-medium">{d.name}</span>
-                <span className="font-bold">{d.value}%</span>
+              <div className="flex justify-between items-baseline mb-1.5">
+                <span className="text-sm font-semibold text-foreground">{d.name}</span>
+                <span className="text-lg font-extrabold" style={{ color: d.color }}>{d.value}%</span>
               </div>
-              <div className="h-2 bg-muted/50 rounded-full overflow-hidden">
+              <div className="h-2.5 bg-muted/50 rounded-full overflow-hidden">
                 <motion.div
                   initial={{ width: 0 }}
                   animate={{ width: `${d.value}%` }}

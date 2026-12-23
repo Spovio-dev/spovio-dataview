@@ -23,8 +23,8 @@ export function MetricsTabs({ activeTab, onTabChange, embeddedInHeader = false }
   const content = (
     <>
       {/* Mobile Integrated Tab Strip (< sm) */}
-      <div className="sm:hidden w-full border-t border-border/40 pt-1.5 pb-0.5 overflow-x-auto">
-        <div className="flex gap-0.5 min-w-max">
+      <div className="sm:hidden w-full border-t border-border/40 pt-1.5 pb-0.5 overflow-x-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex gap-1 min-w-max px-1">
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -33,19 +33,19 @@ export function MetricsTabs({ activeTab, onTabChange, embeddedInHeader = false }
               <button
                 key={tab.id}
                 onClick={() => onTabChange(tab.id)}
-                className={`relative flex flex-col items-center justify-center py-1.5 px-2 min-w-[52px] transition-all cursor-pointer ${
-                  isActive ? 'text-primary font-bold' : 'text-muted-foreground hover:text-foreground'
+                className={`relative flex flex-col items-center justify-center py-2 px-3 min-w-[56px] transition-all cursor-pointer rounded-lg ${
+                  isActive ? 'text-primary font-bold bg-primary/5' : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
-                <Icon className={`w-4 h-4 transition-transform duration-200 ${isActive ? 'scale-110 text-primary' : 'text-muted-foreground/80'}`} />
-                <span className="text-[10px] tracking-tight leading-none mt-1 font-semibold truncate w-full text-center">
+                <Icon className={`w-4.5 h-4.5 transition-transform duration-200 ${isActive ? 'scale-110 text-primary' : 'text-muted-foreground/80'}`} />
+                <span className="text-[11px] tracking-tight leading-none mt-1 font-semibold text-center whitespace-nowrap">
                   {tab.shortLabel}
                 </span>
 
                 {isActive && (
                   <motion.div
                     layoutId="mobileActiveTabUnderline"
-                    className="absolute -bottom-1 left-2 right-2 h-0.5 bg-primary rounded-full shadow-[0_0_8px_hsl(var(--primary)/0.6)]"
+                    className="absolute -bottom-0.5 left-2 right-2 h-0.5 bg-primary rounded-full shadow-[0_0_8px_hsl(var(--primary)/0.6)]"
                     transition={{ type: 'spring', stiffness: 400, damping: 30 }}
                   />
                 )}

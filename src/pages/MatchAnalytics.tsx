@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { MatchHeader } from '@/components/analytics/MatchHeader';
-import { PlayerSelector, AnalyticsPlayer } from '@/components/analytics/PlayerSelector';
+import { AnalyticsPlayer } from '@/components/analytics/PlayerSelector';
 import { TabType } from '@/components/analytics/MetricsTabs';
 import { PositionTab } from '@/components/analytics/tabs/PositionTab';
 import { IntensityTab } from '@/components/analytics/tabs/IntensityTab';
@@ -128,12 +128,6 @@ export default function MatchAnalytics() {
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
-        <PlayerSelector
-          players={playersList}
-          selectedPlayer={activePlayer}
-          onSelectPlayer={(p) => setSelectedPlayerId(p.id)}
-        />
-
         <AnimatePresence mode="wait">
           <motion.div
             key={`${activeTab}-${activePlayer.id}-${matchId}`}
@@ -144,7 +138,7 @@ export default function MatchAnalytics() {
             className="w-full"
           >
             <TabErrorBoundary key={`eb-${activeTab}-${activePlayer.id}`}>
-              {activeTab === 'position' && <PositionTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
+              {activeTab === 'position' && <PositionTab player={activePlayer} players={playersList} onSelectPlayer={(p) => setSelectedPlayerId(p.id)} analyticsData={matchAnalyticsData?.analytics} />}
               {activeTab === 'intensity' && <IntensityTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
               {activeTab === 'shots' && <ShotsTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
               {activeTab === 'contribution' && <ContributionTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}

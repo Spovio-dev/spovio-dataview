@@ -174,15 +174,17 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
               </RadarChart>
             </ResponsiveContainer>
 
-            {/* Metric details as small badges */}
-            <div className="grid grid-cols-3 gap-2 mt-2">
+            {/* Metric details as compact badges */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mt-3">
               {radarData.map(d => (
-                <div key={d.metric} className="text-center p-2 bg-muted/30 rounded-lg">
-                  <div className="text-xs text-muted-foreground leading-tight mb-1">{d.metric}</div>
-                  <div className="flex items-center justify-center gap-2 text-sm">
-                    <span className="font-bold text-cyan-500">{d.player}</span>
-                    <span className="text-muted-foreground">/</span>
-                    <span className="font-medium text-slate-600 dark:text-slate-400">{d.partner}</span>
+                <div key={d.metric} className="flex items-center gap-2.5 p-2 bg-muted/30 rounded-lg">
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[10px] text-muted-foreground leading-tight truncate">{d.metric}</div>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span className="text-sm font-bold text-cyan-500">{d.player}</span>
+                    <span className="text-[10px] text-muted-foreground/60">/</span>
+                    <span className="text-sm font-medium text-slate-500 dark:text-slate-400">{d.partner}</span>
                   </div>
                 </div>
               ))}

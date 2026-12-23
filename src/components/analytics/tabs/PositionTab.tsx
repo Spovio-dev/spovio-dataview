@@ -1,7 +1,7 @@
-import { useMemo } from 'react';
+import { useMemo, useRef, useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { TrendingUp, Activity, Compass, Target, Sparkles, ArrowLeftRight, ArrowUpDown } from 'lucide-react';
+import { TrendingUp, Activity, Compass, Target, Sparkles, ArrowLeftRight, ArrowUpDown, Navigation, Zap, MapPin, UserCheck } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
@@ -10,10 +10,12 @@ import { InfoPopup, SECTION_INFO } from '../InfoPopup';
 
 interface PositionTabProps {
   player: AnalyticsPlayer;
+  players?: AnalyticsPlayer[];
+  onSelectPlayer?: (player: AnalyticsPlayer) => void;
   analyticsData?: any;
 }
 
-export function PositionTab({ player, analyticsData }: PositionTabProps) {
+export function PositionTab({ player, players, onSelectPlayer, analyticsData }: PositionTabProps) {
   const { matchId } = useParams<{ matchId?: string }>();
   const playerId = player.playerId || `J${player.id}`;
   const realPos = analyticsData?.position?.[playerId];
@@ -39,8 +41,111 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
     };
   }, [player, matchId, realPos]);
 
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const allPlayers = players && players.length > 0 ? players : [player];
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const handler = () => {
+      const idx = Math.round(el.scrollLeft / (el.scrollWidth / allPlayers.length));
+      setActiveIdx(Math.min(idx, allPlayers.length - 1));
+    };
+    el.addEventListener('scroll', handler, { passive: true });
+    return () => el.removeEventListener('scroll', handler);
+  }, [allPlayers.length]);
+
   return (
     <div className="space-y-6">
+      {/* All Players Stats Cards */}
+      <div>
+        <div ref={scrollRef} className="flex overflow-x-auto snap-x snap-mandatory no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden gap-2.5 pb-1 -mx-4 px-4 sm:mx-0 sm:px-0 sm:grid sm:grid-cols-2 sm:gap-3 sm:pb-0 sm:overflow-visible">
+          {allPlayers.map((p, index) => {
+            const isUser = p.id === 1 || p.isUser || index === 0;
+            const isSelected = player.id === p.id;
+            const isTeamA = p.team === 'A';
+
+            return (
+              <motion.div
+                key={p.id}
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: index * 0.04 }}
+                onClick={() => onSelectPlayer?.(p)}
+                className={`w-[68vw] max-w-[220px] shrink-0 snap-center sm:w-auto sm:max-w-none relative overflow-hidden rounded-xl text-left transition-all border cursor-pointer ${
+                  isSelected
+                    ? 'bg-card border-2 border-primary shadow-md shadow-primary/10 z-10'
+                    : 'bg-card/70 backdrop-blur-md border-border/80 hover:border-primary/50'
+                }`}
+              >
+                <div className={`flex items-center justify-between px-2.5 sm:px-3 py-1.5 bg-gradient-to-r ${
+                  isUser ? 'from-primary to-indigo-600' : isTeamA ? 'from-cyan-500 to-blue-600' : 'from-emerald-500 to-teal-600'
+                }`}>
+                  <div className="flex items-center gap-1.5 truncate pr-1">
+                    {isUser && <UserCheck className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-white shrink-0" />}
+                    <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-white truncate" style={{ fontFamily: 'Montserrat, sans-serif' }}>
+                      {p.name}
+                    </span>
+                  </div>
+                  {isUser ? (
+                    <div className="bg-white/20 text-white border border-white/30 px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-extrabold shrink-0">VOUS</div>
+                  ) : (
+                    <div className="bg-white/20 text-white border border-white/30 px-1.5 sm:px-2 py-0.5 rounded-full text-[9px] sm:text-[10px] font-semibold shrink-0">
+                      {isTeamA ? 'Équipe A' : 'Équipe B'}
+                    </div>
+                  )}
+                </div>
+                <div className="p-2.5 sm:p-3">
+                  <div className="flex items-center gap-1 mb-1.5 text-[10px] sm:text-xs text-muted-foreground">
+                    <MapPin className="w-2.5 h-2.5 sm:w-3 sm:h-3 shrink-0" />
+                    <span className="truncate">{p.position}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-0.5 sm:gap-1 mb-1.5 sm:mb-2 text-center bg-muted/30 p-1 sm:p-1.5 rounded-lg border border-border/40">
+                    <div>
+                      <Navigation className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-cyan-500 mx-auto mb-0.5" />
+                      <div className="text-xs sm:text-base font-extrabold leading-none text-foreground">{p.distance}</div>
+                      <div className="text-[9px] sm:text-[10px] text-muted-foreground mt-0.5">km</div>
+                    </div>
+                    <div>
+                      <Zap className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-primary mx-auto mb-0.5" />
+                      <div className="text-xs sm:text-base font-extrabold leading-none text-foreground">{p.maxSpeed}</div>
+                      <div className="text-[9px] sm:text-[10px] text-muted-foreground mt-0.5">km/h</div>
+                    </div>
+                    <div>
+                      <Target className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-500 mx-auto mb-0.5" />
+                      <div className="text-xs sm:text-base font-extrabold leading-none text-foreground">{p.shots}</div>
+                      <div className="text-[9px] sm:text-[10px] text-muted-foreground mt-0.5">frappes</div>
+                    </div>
+                  </div>
+                  <div className="bg-muted/40 rounded-lg p-1 sm:p-1.5">
+                    <div className="flex items-center justify-between mb-0.5 text-[9px] sm:text-[10px]">
+                      <span className="text-muted-foreground font-medium">Performance</span>
+                      <span className="font-bold text-foreground">{p.performanceScore}%</span>
+                    </div>
+                    <div className="w-full h-1 bg-muted rounded-full overflow-hidden">
+                      <motion.div
+                        initial={{ width: 0 }}
+                        animate={{ width: `${p.performanceScore}%` }}
+                        transition={{ duration: 0.8, delay: 0.2 + index * 0.1 }}
+                        className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-cyan-500"
+                      />
+                    </div>
+                  </div>
+                </div>
+              </motion.div>
+            );
+          })}
+        </div>
+        {allPlayers.length > 1 && (
+          <div className="flex sm:hidden items-center justify-center gap-1.5 mt-2">
+            {allPlayers.map((_, i) => (
+              <div key={i} className={`rounded-full transition-all ${i === activeIdx ? 'w-4 h-1.5 bg-primary' : 'w-1.5 h-1.5 bg-muted-foreground/30'}`} />
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* Heatmap Card Component */}
       <Heatmap player={player} analyticsData={analyticsData} />
 

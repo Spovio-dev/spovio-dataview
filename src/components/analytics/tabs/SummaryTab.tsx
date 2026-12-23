@@ -166,25 +166,7 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
         </div>
       </motion.div>
 
-      {/* Progression — requires multiple matches */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.5 }}
-        className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
-      >
-        <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
-          <div className="flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-white" />
-            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Progression Sur Les 10 Derniers Matchs</span>
-          </div>
-          <InfoPopup {...SECTION_INFO.progression} />
-        </div>
-        <div className="p-6 text-center text-muted-foreground">
-          <TrendingUp className="w-8 h-8 mx-auto mb-2 opacity-40" />
-          <p className="text-sm">Données historiques non disponibles — un seul match analysé</p>
-        </div>
-      </motion.div>
+      {/* Progression — hidden when only one match (no data to show) */}
 
       {/* AI Coach Tips */}
       <motion.div

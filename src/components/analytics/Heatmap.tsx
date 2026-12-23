@@ -135,6 +135,14 @@ function CourtSVG({ orientation, blobs, ballLandings }: CourtSVGProps) {
         <g id="ball-landings-opponent-side">
           {ballLandings.map((b) => (
             <g key={`ball-${b.id}`}>
+              {/* Shadow glow for contrast on blue court */}
+              <circle
+                cx={b.x}
+                cy={b.y}
+                r={b.size * 2.5}
+                fill="#000000"
+                opacity="0.25"
+              />
               {/* Outer ring */}
               <circle
                 cx={b.x}
@@ -142,8 +150,8 @@ function CourtSVG({ orientation, blobs, ballLandings }: CourtSVGProps) {
                 r={b.size * 2}
                 fill="none"
                 stroke={b.color}
-                strokeWidth="0.8"
-                opacity="0.7"
+                strokeWidth="1.0"
+                opacity="0.85"
               />
               {/* Inner solid landing point */}
               <circle
@@ -151,6 +159,8 @@ function CourtSVG({ orientation, blobs, ballLandings }: CourtSVGProps) {
                 cy={b.y}
                 r={b.size}
                 fill={b.color}
+                stroke="#FFFFFF"
+                strokeWidth="0.5"
               />
               {/* Center bright core */}
               <circle

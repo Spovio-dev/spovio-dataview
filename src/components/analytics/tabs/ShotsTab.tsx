@@ -556,8 +556,8 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                 return { name: uniqueName, count: matching.length, color: matching[0].color };
               });
               return groups.map((g, idx) => (
-                <div key={idx} className="flex items-center gap-1.5 text-xs font-mono bg-muted/40 px-2.5 py-1 rounded-lg border border-border/40 shadow-2xs">
-                  <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: g.color }} />
+                <div key={idx} className="flex items-center gap-2 text-xs font-mono bg-muted/40 px-2.5 py-1.5 rounded-lg border border-border/40 shadow-2xs">
+                  <span className="w-3 h-3 rounded-full shrink-0 ring-1 ring-white/20" style={{ backgroundColor: g.color }} />
                   <span className="font-semibold text-foreground">{g.name} ({g.count})</span>
                 </div>
               ));
