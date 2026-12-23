@@ -59,15 +59,15 @@ def _reclassify_floor_bounce(evt: str, x: float, y: float) -> str:
     """If a floor_bounce is very close to a wall or net, reclassify it."""
     if evt != "floor_bounce":
         return evt
-    if abs(y - 10.0) < 0.5:
+    if abs(y - 10.0) < 0.7:
         return "net_hit"
-    if x < 0.3:
+    if x < 0.5:
         return "wall_X0"
-    if x > 9.7:
+    if x > 9.5:
         return "wall_X10"
-    if y < 0.3:
+    if y < 0.5:
         return "wall_Y0"
-    if y > 19.7:
+    if y > 19.5:
         return "wall_Y20"
     return evt
 
@@ -110,6 +110,72 @@ def _y_to_zone(y: float, team: str) -> float:
         # Team B: y=20 back wall (fond), y=10 net (filet)
         zone = (20.0 - y) / 10.0 * 3.0
     return max(0.0, min(3.0, zone))
+
+
+def _mark_in_rally(hits: pd.DataFrame, serves_all: pd.DataFrame | None) -> pd.DataFrame:
+    """Mark each row with in_rally=True/False based on serve-to-serve windows.
+
+    Within each window (serve frame → next serve frame), we walk forward through
+    events.  Once a *terminal* event fires the point is over and every subsequent
+    player_hit before the next serve is out-of-rally.
+
+    Terminal events (point-ending):
+      - net_hit              ball hit the net (fault)
+      - double floor_bounce  two floor_bounce without a player_hit between = double bounce
+      - ball_out             ball left the court
+
+    Note: wall_* events are NOT terminal — in padel, the ball bouncing off
+    walls/glass is normal play.
+    """
+    hits = hits.copy()
+    hits["in_rally"] = True
+
+    if serves_all is None or serves_all.empty:
+        return hits
+
+    match_serves = serves_all[serves_all["phase"] == "match"].copy()
+    if match_serves.empty:
+        return hits
+
+    serve_frames = sorted(
+        match_serves["frame_hit"].dropna().astype(float).astype(int).unique()
+    )
+    if not serve_frames:
+        return hits
+
+    max_frame = int(hits["frame"].max()) if "frame" in hits.columns else 999999
+    windows = []
+    for i, sf in enumerate(serve_frames):
+        ef = serve_frames[i + 1] - 1 if i + 1 < len(serve_frames) else max_frame
+        windows.append((sf, ef))
+
+    for start_f, end_f in windows:
+        window = hits[(hits["frame"] >= start_f) & (hits["frame"] <= end_f)]
+        if window.empty:
+            continue
+
+        point_over = False
+        bounce_count = 0
+        for idx in window.index:
+            ev = str(window.at[idx, "event"])
+
+            if point_over:
+                if ev == "player_hit":
+                    hits.at[idx, "in_rally"] = False
+                continue
+
+            if ev == "net_hit":
+                point_over = True
+            elif ev == "ball_out":
+                point_over = True
+            elif ev == "floor_bounce":
+                bounce_count += 1
+                if bounce_count >= 2:
+                    point_over = True
+            elif ev == "player_hit":
+                bounce_count = 0
+
+    return hits
 
 
 # ===================================================================
@@ -339,7 +405,11 @@ def compute_position(
     # --- valid vs faults ---
     valid_pct = _valid_pct(hits, player)
 
-    total_shots = len(hits[(hits["event"] == "player_hit") & (hits["player"] == player)])
+    in_rally_mask = hits.get("in_rally", True)
+    total_shots = len(hits[
+        (hits["event"] == "player_hit") & (hits["player"] == player)
+        & (in_rally_mask == True)  # noqa: E712
+    ])
 
     # --- court coverage (vertical / horizontal) ---
     # Higher coverage = player uses more of the court area effectively
@@ -435,8 +505,10 @@ def _position_timeline(pdf: pd.DataFrame, team: str) -> list[dict]:
 
 def _shot_status(hits: pd.DataFrame, player: str) -> dict:
     """Classify each player_hit by the landing event (skip net_crossings)."""
+    in_rally_mask = hits.get("in_rally", True)
     player_hits = hits[
         (hits["event"] == "player_hit") & (hits["player"] == player)
+        & (in_rally_mask == True)  # noqa: E712
     ].copy()
     counts = {"rebond_sol": 0, "retour_direct": 0, "balle_au_filet": 0, "directe_vitre": 0}
 
@@ -486,8 +558,10 @@ def _valid_pct(hits: pd.DataFrame, player: str) -> int:
     A fault is: net_hit, floor_bounce at the net, or floor_bounce out of bounds.
     Uses same walk-forward logic as _shot_status (skipping net_crossings).
     """
+    in_rally_mask = hits.get("in_rally", True)
     player_hits = hits[
         (hits["event"] == "player_hit") & (hits["player"] == player)
+        & (in_rally_mask == True)  # noqa: E712
     ]
     if player_hits.empty:
         return 0
@@ -506,7 +580,7 @@ def _valid_pct(hits: pd.DataFrame, player: str) -> int:
             elif ev == "floor_bounce":
                 y = _safe_float(nxt.get("Y"))
                 x = _safe_float(nxt.get("X"))
-                if abs(y - 10.0) < 0.5:
+                if abs(y - 10.0) < 0.7:
                     faults += 1
                 elif x < 0 or x > COURT_WIDTH or y < 0 or y > COURT_LENGTH:
                     faults += 1
@@ -592,7 +666,7 @@ def compute_intensity(
     # Target: 250 for average intensity → scale factor = 250 / (raw/play_min * eff_min)
     load_per_min = raw_load / play_minutes if play_minutes > 0 else 0
     player_load = round(load_per_min * 0.8, 1)  # ~0.8 gives ~200-350 range
-    player_load = max(100.0, min(500.0, player_load))
+    player_load = max(0.0, min(500.0, player_load))
 
     # --- calories ---
     effective_hours = effective_s / 3600.0
@@ -752,8 +826,10 @@ def compute_shots(
     hits: pd.DataFrame,
     player: str,
 ) -> dict:
+    in_rally_mask = hits.get("in_rally", True)
     player_hits = hits[
         (hits["event"] == "player_hit") & (hits["player"] == player)
+        & (in_rally_mask == True)  # noqa: E712
     ].copy()
 
     total = len(player_hits)
@@ -799,6 +875,7 @@ def compute_shots(
     team_players = TEAM_PLAYERS[team]
     team_hits_total = len(hits[
         (hits["event"] == "player_hit") & (hits["player"].isin(team_players))
+        & (in_rally_mask == True)  # noqa: E712
     ])
     possession_pct = round(total / team_hits_total * 100, 1) if team_hits_total else 0.0
 
@@ -866,8 +943,10 @@ def _reaction_times(hits: pd.DataFrame, player: str) -> list[float]:
     opponent_players = TEAM_PLAYERS[opponent_team]
 
     times = []
+    in_rally_mask = hits.get("in_rally", True)
     player_hits = hits[
         (hits["event"] == "player_hit") & (hits["player"] == player)
+        & (in_rally_mask == True)  # noqa: E712
     ]
 
     for idx in player_hits.index:
@@ -889,18 +968,26 @@ def _reaction_times(hits: pd.DataFrame, player: str) -> list[float]:
 
 def _trajectories(hits: pd.DataFrame, player: str) -> list[dict]:
     """Extract trajectory segments for each player hit."""
+    in_rally_mask = hits.get("in_rally", True)
     player_hits = hits[
         (hits["event"] == "player_hit") & (hits["player"] == player)
+        & (in_rally_mask == True)  # noqa: E712
     ]
     all_player_hit_indices = set(
         hits[hits["event"] == "player_hit"].index.tolist()
     )
     trajs = []
+    has_player_pos = "player_X" in hits.columns and "player_Y" in hits.columns
     for idx in player_hits.index:
         pos = hits.index.get_loc(idx)
         row = hits.iloc[pos]
-        sx = _safe_float(row.get("X"))
-        sy = _safe_float(row.get("Y"))
+        raw_bx = row.get("X")
+        raw_by = row.get("Y")
+        sx = _safe_float(raw_bx)
+        sy = _safe_float(raw_by)
+        if has_player_pos and (pd.isna(raw_bx) or (sx == 0 and sy == 0)):
+            sx = _safe_float(row.get("player_X"))
+            sy = _safe_float(row.get("player_Y"))
         t_s = _safe_float(row.get("t_s"))
         speed = _safe_float(row.get("speed_out_ms")) * 3.6
 
@@ -940,6 +1027,8 @@ def _trajectories(hits: pd.DataFrame, player: str) -> list[dict]:
             if (sy < net_y and ey > net_y) or (sy > net_y and ey < net_y):
                 is_fault = False
 
+        if sx == 0 and sy == 0:
+            continue
         trajs.append({
             "startX": round(sx, 2),
             "startY": round(sy, 2),
@@ -955,8 +1044,10 @@ def _trajectories(hits: pd.DataFrame, player: str) -> list[dict]:
 
 def _target_map(hits: pd.DataFrame, player: str) -> list[dict]:
     """Where each shot lands."""
+    in_rally_mask = hits.get("in_rally", True)
     player_hits = hits[
         (hits["event"] == "player_hit") & (hits["player"] == player)
+        & (in_rally_mask == True)  # noqa: E712
     ]
     all_player_hit_indices = set(
         hits[hits["event"] == "player_hit"].index.tolist()
@@ -1003,8 +1094,10 @@ def _target_map(hits: pd.DataFrame, player: str) -> list[dict]:
 
 def _best_shots(hits: pd.DataFrame, player: str) -> list[dict]:
     """Top 5 shots by speed."""
+    in_rally_mask = hits.get("in_rally", True)
     player_hits = hits[
         (hits["event"] == "player_hit") & (hits["player"] == player)
+        & (in_rally_mask == True)  # noqa: E712
     ].copy()
     player_hits["speed_out_ms"] = pd.to_numeric(player_hits["speed_out_ms"], errors="coerce")
     top = player_hits.nlargest(5, "speed_out_ms")
@@ -1075,13 +1168,14 @@ def compute_team(
     too_far = round(float((dist > PARTNER_DIST_MAX).mean()) * 100)
     optimal = 100 - too_close - too_far
 
-    # Formation
+    # Formation — Team A plays y=0..10 (fond=y<4, filet=y>7)
+    #             Team B plays y=10..20 (fond=y>16, filet=y<13)
     if team == "A":
-        both_fond = (merged["y_m_1"] > 13) & (merged["y_m_2"] > 13)
-        at_least_one_filet = (merged["y_m_1"] < 7) | (merged["y_m_2"] < 7)
+        both_fond = (merged["y_m_1"] < 4) & (merged["y_m_2"] < 4)
+        at_least_one_filet = (merged["y_m_1"] > 7) | (merged["y_m_2"] > 7)
     else:
-        both_fond = (merged["y_m_1"] < 7) & (merged["y_m_2"] < 7)
-        at_least_one_filet = (merged["y_m_1"] > 13) | (merged["y_m_2"] > 13)
+        both_fond = (merged["y_m_1"] > 16) & (merged["y_m_2"] > 16)
+        at_least_one_filet = (merged["y_m_1"] < 13) | (merged["y_m_2"] < 13)
 
     def_pct = round(float(both_fond.mean()) * 100)
     off_pct = round(float(at_least_one_filet.mean()) * 100)
@@ -1157,9 +1251,10 @@ def _effort_split(
     p1: str,
     p2: str,
 ) -> dict:
-    # Shots
-    s1 = len(hits[(hits["event"] == "player_hit") & (hits["player"] == p1)])
-    s2 = len(hits[(hits["event"] == "player_hit") & (hits["player"] == p2)])
+    # Shots (in-rally only)
+    in_rally_mask = hits.get("in_rally", True)
+    s1 = len(hits[(hits["event"] == "player_hit") & (hits["player"] == p1) & (in_rally_mask == True)])  # noqa: E712
+    s2 = len(hits[(hits["event"] == "player_hit") & (hits["player"] == p2) & (in_rally_mask == True)])  # noqa: E712
     total_s = s1 + s2 or 1
     frappes = {p1: round(s1 / total_s * 100), p2: round(s2 / total_s * 100)}
 
@@ -1275,12 +1370,12 @@ def compute_contribution(
             # Our team hit last → likely our error
             if last_hitter == player:
                 negative += 1
-            if end_event == "net_hit":
-                net_errors += 1
-            elif end_event.startswith("wall_"):
-                wall_errors += 1
-            else:
-                opp_winners += 1
+                if end_event == "net_hit":
+                    net_errors += 1
+                elif end_event.startswith("wall_"):
+                    wall_errors += 1
+                else:
+                    opp_winners += 1
         else:
             # Opponent hit last → positive for us
             positive += 1
@@ -1536,10 +1631,12 @@ def compute_cross_csv(
     team = PLAYER_TEAM[player]
 
     # ---- Reaction time (players_frames + hits_events) ----
+    in_rally_mask = all_events.get("in_rally", True)
     opp_hits = all_events[
         (all_events["event"] == "player_hit")
         & (all_events["player"].notna())
         & (~all_events["player"].isin(TEAM_PLAYERS[team]))
+        & (in_rally_mask == True)  # noqa: E712
     ].sort_values("frame")
     reaction_times: list[float] = []
     for _, h in opp_hits.iterrows():
@@ -1975,7 +2072,8 @@ def _coach_tips(pos: dict, intens: dict, shots: dict) -> tuple[list[str], list[s
         improvements.append("Augmenter les phases d'intensité élevée")
     if shots.get("reaction_avg_s", 1) > 0.7:
         improvements.append("Préparer la raquette plus tôt sur les balles rapides")
-    improvements.append("Laisser la balle taper la vitre arrière pour se donner du temps")
+    if pos.get("dist_to_net_m", 5) > 5 and pos.get("zones", {}).get("defense_pct", 0) > 40:
+        improvements.append("Laisser la balle taper la vitre arrière pour se donner du temps")
 
     if not strengths:
         strengths.append("Données insuffisantes pour identifier des points forts")
@@ -2089,8 +2187,10 @@ def _compute_targeting_score(
     opp_team = "B" if team == "A" else "A"
     opp_players = TEAM_PLAYERS[opp_team]
 
+    in_rally_mask = hits.get("in_rally", True)
     player_hits = hits[
         (hits["event"] == "player_hit") & (hits["player"] == player)
+        & (in_rally_mask == True)  # noqa: E712
     ]
     if player_hits.empty:
         return 0
@@ -2107,8 +2207,8 @@ def _compute_targeting_score(
             nxt = hits.iloc[hit_idx + fwd]
             ev = nxt["event"]
             if ev == "floor_bounce":
-                bx = _safe_float(nxt.get("x"))
-                by = _safe_float(nxt.get("y"))
+                bx = _safe_float(nxt.get("X"))
+                by = _safe_float(nxt.get("Y"))
                 if bx > 0 and by > 0:
                     bounce_pos = (bx, by)
                 break
@@ -2129,8 +2229,8 @@ def _compute_targeting_score(
 
         min_dist = float("inf")
         for _, of in opp_frames.iterrows():
-            ox = _safe_float(of.get("x"))
-            oy = _safe_float(of.get("y"))
+            ox = _safe_float(of.get("x_m"))
+            oy = _safe_float(of.get("y_m"))
             if ox > 0 and oy > 0:
                 d = math.sqrt((bounce_pos[0] - ox) ** 2 + (bounce_pos[1] - oy) ** 2)
                 min_dist = min(min_dist, d)
@@ -2426,6 +2526,9 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
     pf["t"] = pd.to_numeric(pf.get("t"), errors="coerce")
     pf["in_play"] = pf.get("in_play", True)
     hits["t_s"] = pd.to_numeric(hits.get("t_s"), errors="coerce")
+
+    # --- Filter out-of-rally hits (passes, ball pickups between points) ---
+    hits = _mark_in_rally(hits, serves_all)
 
     players = ["J1", "J2", "J3", "J4"]
 

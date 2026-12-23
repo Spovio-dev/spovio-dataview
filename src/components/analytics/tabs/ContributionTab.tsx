@@ -35,11 +35,11 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
       };
     }
     return {
-      positive: 58,
-      negative: 42,
-      howWin: { winners: 25, opponentErrors: 33 },
-      howLose: { netErrors: 15, wallErrors: 12, opponentWinners: 15 },
-      ralliesPlayed: 46,
+      positive: 0,
+      negative: 0,
+      howWin: { winners: 0, opponentErrors: 0 },
+      howLose: { netErrors: 0, wallErrors: 0, opponentWinners: 0 },
+      ralliesPlayed: 0,
     };
   }, [data]);
 

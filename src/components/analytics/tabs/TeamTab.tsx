@@ -84,12 +84,12 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
     }
 
     return {
-      effortYou: 50,
-      effortPartner: 50,
-      effortFrappes: { you: 50, partner: 50 },
-      effortDistance: { you: 50, partner: 50 },
-      effortSprints: { you: 50, partner: 50 },
-      adviceText: 'Données insuffisantes pour le conseil partenaire.',
+      effortYou: 0,
+      effortPartner: 0,
+      effortFrappes: { you: 0, partner: 0 },
+      effortDistance: { you: 0, partner: 0 },
+      effortSprints: { you: 0, partner: 0 },
+      adviceText: 'Données non disponibles.',
       coordination: null,
       distanceTimeline: null,
       avgDistance: null,

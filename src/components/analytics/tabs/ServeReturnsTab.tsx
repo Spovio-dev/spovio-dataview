@@ -38,17 +38,17 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
       };
     }
     return {
-      serveCount: 12,
-      avgServeSpeed: 48,
-      maxServeSpeed: 65,
-      serveWinnersPct: 15,
-      firstServePct: 75,
-      secondServeCount: 3,
-      faultsDetected: 3,
-      serveAiming: { t_pct: 40, body_pct: 35, wall_pct: 25 },
-      returnCount: 16,
-      returnErrorsPct: 18,
-      returnTypes: { flat_pct: 45, short_lob_pct: 30, long_lob_pct: 25 },
+      serveCount: 0,
+      avgServeSpeed: 0,
+      maxServeSpeed: 0,
+      serveWinnersPct: 0,
+      firstServePct: 0,
+      secondServeCount: 0,
+      faultsDetected: 0,
+      serveAiming: { t_pct: 0, body_pct: 0, wall_pct: 0 },
+      returnCount: 0,
+      returnErrorsPct: 0,
+      returnTypes: { flat_pct: 0, short_lob_pct: 0, long_lob_pct: 0 },
     };
   }, [data]);
 

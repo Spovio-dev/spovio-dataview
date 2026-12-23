@@ -30,38 +30,11 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
       };
     }
 
-    // ── Fallback: mock data ──
-    const posUpper = (player?.position || 'FOND DE COURT').toUpperCase();
-    const isNet = posUpper.includes('FILET') || posUpper.includes('NET');
-    const isMid = posUpper.includes('MI-COURT') || posUpper.includes('MID');
-
-    const baseZone = isNet ? 2.2 : isMid ? 1.5 : 0.8;
-    const pId = player?.id || 1;
-
-    const timeline = [
-      { time: "0'", zone: Number(Math.max(0.2, Math.min(2.8, baseZone + ((pId * 3) % 7 - 3) * 0.15)).toFixed(1)) },
-      { time: "15'", zone: Number(Math.max(0.2, Math.min(2.8, baseZone + ((pId * 5) % 7 - 2) * 0.2)).toFixed(1)) },
-      { time: "30'", zone: Number(Math.max(0.2, Math.min(2.8, baseZone + ((pId * 2) % 7 - 4) * 0.18)).toFixed(1)) },
-      { time: "45'", zone: Number(Math.max(0.2, Math.min(2.8, baseZone + ((pId * 4) % 7 - 1) * 0.22)).toFixed(1)) },
-      { time: "60'", zone: Number(Math.max(0.2, Math.min(2.8, baseZone + ((pId * 6) % 7 - 3) * 0.19)).toFixed(1)) },
-      { time: "75'", zone: Number(Math.max(0.2, Math.min(2.8, baseZone + ((pId * 1) % 7 - 2) * 0.25)).toFixed(1)) },
-    ];
-
-    const surface = (70 + (pId * 3.7) % 15).toFixed(1);
-    const distNet = isNet ? "3.8 m" : isMid ? "5.4 m" : "7.6 m";
-
-    let highlight = "Vous avez maintenu une position de fond de court solide tout au long du match";
-    if (isNet) {
-      highlight = "Forte présence offensive au filet avec plus de 65% de transitions rapides";
-    } else if (isMid) {
-      highlight = "Excellente couverture en zone de transition et bandejas régulières";
-    }
-
     return {
-      timelineData: timeline,
-      surfaceCoverage: `${surface}%`,
-      netDistance: distNet,
-      highlightText: highlight,
+      timelineData: [],
+      surfaceCoverage: '-',
+      netDistance: '-',
+      highlightText: '',
       avgSpeed: undefined as number | undefined,
     };
   }, [player, matchId, realPos]);
@@ -78,7 +51,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           label="Distance"
           value={`${player.distance} km`}
           subValue="Totale"
-          badge={{ text: avgSpeed ? `Moy. ${avgSpeed} km/h` : '+12% vs avg', trend: 'up' }}
+          badge={{ text: avgSpeed ? `Moy. ${avgSpeed} km/h` : '-', trend: 'up' }}
           color="cyan"
           infoKey="distance"
         />
@@ -87,7 +60,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           label="Vitesse"
           value={`${player.maxSpeed} km/h`}
           subValue="Max"
-          badge={{ text: avgSpeed ? `${avgSpeed} km/h` : '4.2 km/h', label: 'Moyenne' }}
+          badge={{ text: avgSpeed ? `${avgSpeed} km/h` : '-', label: 'Moyenne' }}
           color="cyan"
           infoKey="vitesse"
         />
@@ -96,7 +69,7 @@ export function PositionTab({ player, analyticsData }: PositionTabProps) {
           label="Surface"
           value={surfaceCoverage}
           subValue="Couverte"
-          badge={{ text: realPos ? (realPos.surface_pct >= 50 ? 'Élevée' : realPos.surface_pct >= 30 ? 'Moyenne' : 'Faible') : 'Top 20%', trend: realPos ? (realPos.surface_pct >= 50 ? 'trophy' : 'check') : 'trophy' }}
+          badge={{ text: realPos ? (realPos.surface_pct >= 50 ? 'Élevée' : realPos.surface_pct >= 30 ? 'Moyenne' : 'Faible') : '-', trend: realPos ? (realPos.surface_pct >= 50 ? 'trophy' : 'check') : 'check' }}
           color="emerald"
           infoKey="surface"
         />

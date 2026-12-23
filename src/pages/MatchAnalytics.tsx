@@ -10,6 +10,7 @@ import { ContributionTab } from '@/components/analytics/tabs/ContributionTab';
 import { ServeReturnsTab } from '@/components/analytics/tabs/ServeReturnsTab';
 import { TeamTab } from '@/components/analytics/tabs/TeamTab';
 import { SummaryTab } from '@/components/analytics/tabs/SummaryTab';
+import { TabErrorBoundary } from '@/components/analytics/ErrorBoundary';
 import { useParams, Navigate } from 'react-router-dom';
 import { videoService, matchAnalyticsService } from '@/lib/api';
 import { AnalyticsSkeleton } from '@/components/analytics/AnalyticsSkeleton';
@@ -142,13 +143,15 @@ export default function MatchAnalytics() {
             transition={{ duration: 0.25 }}
             className="w-full"
           >
-            {activeTab === 'position' && <PositionTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
-            {activeTab === 'intensity' && <IntensityTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
-            {activeTab === 'shots' && <ShotsTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
-            {activeTab === 'contribution' && <ContributionTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
-            {activeTab === 'serve_returns' && <ServeReturnsTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
-            {activeTab === 'team' && <TeamTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
-            {activeTab === 'summary' && <SummaryTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
+            <TabErrorBoundary key={`eb-${activeTab}-${activePlayer.id}`}>
+              {activeTab === 'position' && <PositionTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
+              {activeTab === 'intensity' && <IntensityTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
+              {activeTab === 'shots' && <ShotsTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
+              {activeTab === 'contribution' && <ContributionTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
+              {activeTab === 'serve_returns' && <ServeReturnsTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
+              {activeTab === 'team' && <TeamTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
+              {activeTab === 'summary' && <SummaryTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
+            </TabErrorBoundary>
           </motion.div>
         </AnimatePresence>
       </main>

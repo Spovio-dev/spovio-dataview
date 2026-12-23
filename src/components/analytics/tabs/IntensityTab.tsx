@@ -55,42 +55,22 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
       };
     }
 
-    // --- Mock fallback ---
-    const pId = player.id || 1;
-    const distKm = player.distance || 2.4;
-    const sprints = Math.round(distKm * 7.5 + (pId % 3));
-    const sDistance = Math.round(sprints * 9.2);
-
-    const shortS = Math.round(sprints * 0.78);
-    const longS = Math.max(1, sprints - shortS);
-    const sPct = Math.round((shortS / sprints) * 100);
-    const lPct = 100 - sPct;
-
-    const accData = [
-      { time: "0'", acc: 0, dec: 0 },
-      { time: "15'", acc: Number((2.4 + (pId * 0.4) % 1.5).toFixed(1)), dec: Number((-1.2 - (pId * 0.3) % 1.2).toFixed(1)) },
-      { time: "30'", acc: Number((3.2 + (pId * 0.5) % 1.8).toFixed(1)), dec: Number((-2.0 - (pId * 0.4) % 1.5).toFixed(1)) },
-      { time: "45'", acc: Number((2.2 + (pId * 0.3) % 1.4).toFixed(1)), dec: Number((-2.8 - (pId * 0.5) % 1.6).toFixed(1)) },
-      { time: "60'", acc: Number((2.9 + (pId * 0.4) % 1.6).toFixed(1)), dec: Number((-1.6 - (pId * 0.3) % 1.3).toFixed(1)) },
-      { time: "75'", acc: Number((1.8 + (pId * 0.3) % 1.2).toFixed(1)), dec: Number((-2.1 - (pId * 0.4) % 1.4).toFixed(1)) },
-    ];
-
     return {
-      sprintCount: sprints,
-      sprintDistance: sDistance,
+      sprintCount: 0,
+      sprintDistance: 0,
       sprintMaxSpeed: player.maxSpeed,
-      dynamicAcceleration: accData,
-      shortSprints: shortS,
-      longSprints: longS,
-      shortPct: sPct,
-      longPct: lPct,
-      playerLoad: Number((distKm * 98.5).toFixed(1)),
-      calories: Math.round(distKm * 215),
-      effectiveMin: Math.round(distKm * 18),
-      totalMin: 85,
-      recoveryHours: '36-48',
-      peakAccelText: "3.8 m/s² à 34'12\"",
-      peakDecelText: "-3.2 m/s² à 58'34\"",
+      dynamicAcceleration: [{ time: "0'", acc: 0, dec: 0 }],
+      shortSprints: 0,
+      longSprints: 0,
+      shortPct: 0,
+      longPct: 0,
+      playerLoad: 0,
+      calories: 0,
+      effectiveMin: 0,
+      totalMin: 0,
+      recoveryHours: '-',
+      peakAccelText: '-',
+      peakDecelText: '-',
     };
   }, [player, realData]);
 
