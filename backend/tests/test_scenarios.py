@@ -6,19 +6,22 @@ Lancer depuis backend/ : pytest tests/test_scenarios.py
 Les scénarios marqués ``xfail`` échouent encore : ce sont les repères des
 règles du score, à corriger une à une d'après le match annoté
 (ground_truth/), et à ajuster si la vidéo les contredit.  strict=True : un
-scénario qui se met à passer fait échouer la suite, pour retirer son xfail.
+scénario qui se met à passer fait échouer la suite, pour retirer son xfail ;
+raises=AssertionError : un scénario qui plante (KeyError...) n'est pas un
+échec attendu.
 """
 import pandas as pd
 import pytest
 
-
-def pending_rule(reason):
-    """Scénario pas encore respecté (règle à décider sur la vidéo annotée)."""
-    return pytest.mark.xfail(reason=reason, strict=True)
-
 from spovio_metrics import compute_all
 from spovio_metrics.intensity import _acceleration_timeline
 from spovio_metrics.position import compute_position, _compute_surface_grid
+
+
+def pending_rule(reason):
+    """Scénario pas encore respecté (règle à décider sur la vidéo annotée)."""
+    return pytest.mark.xfail(reason=reason, strict=True, raises=AssertionError)
+
 
 POS = {"J1": (7.5, 3), "J2": (2.5, 3), "J3": (2.5, 17), "J4": (7.5, 17)}
 
