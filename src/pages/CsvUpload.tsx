@@ -153,6 +153,9 @@ export default function CsvUpload() {
   const guessedTypes = new Set(files.map((f) => f.guess).filter(Boolean));
   const recognizedCount = files.filter((f) => f.guess).length;
   const requiredGuessed = REQUIRED.every((name) => guessedTypes.has(name));
+  // The browser only reads file names; the server also reads the columns of
+  // the files whose name says nothing (e.g. hit_candidates_all -> hits_events)
+  const hasUnrecognized = recognizedCount < files.length;
   const canUpload = !uploading && files.length > 0 && !matchIdError;
   const missingRequired = result?.missing_required ?? [];
 
@@ -388,9 +391,16 @@ export default function CsvUpload() {
         </button>
 
         {!requiredGuessed && files.length > 0 && (
-          <p className="mt-2 text-xs text-orange-500 text-center">
-            players_frames et hits_events sont requis : vérifiez qu'ils font partie de la sélection.
-          </p>
+          hasUnrecognized ? (
+            <p className="mt-2 text-xs text-muted-foreground text-center">
+              {REQUIRED.filter((name) => !guessedTypes.has(name)).join(' et ')} non reconnu(s) par le nom :
+              le serveur les cherchera dans les colonnes des autres fichiers.
+            </p>
+          ) : (
+            <p className="mt-2 text-xs text-orange-500 text-center">
+              players_frames et hits_events sont requis : vérifiez qu'ils font partie de la sélection.
+            </p>
+          )
         )}
 
         {/* Error */}
