@@ -1,21 +1,25 @@
-"""Position tab: distance, speed, coverage, zones, shot status."""
+"""Position tab: distance, speed, coverage, zones, role, timeline."""
 
 from __future__ import annotations
 
 import numpy as np
 import pandas as pd
 
-from .common import _distance_m, _fmt_time_tick, _reclassify_floor_bounce, _safe_float
-from .constants import COURT_LENGTH, COURT_WIDTH, NET_Y, PLAYER_TEAM
+from .common import ROLE_LABELS, _court_zone, _distance_m, _fmt_time_tick, _smoothed_speed
+from .constants import BACK_ZONE_M, COURT_LENGTH, COURT_WIDTH, NET_Y, NET_ZONE_M
+
+HIGHLIGHTS = {
+    "net": "Forte présence offensive au filet",
+    "mid": "Excellente couverture en zone de transition",
+    "back": "Position de fond de court solide, bonne couverture défensive",
+}
 
 
 def compute_position(
     pf: pd.DataFrame,
-    hits: pd.DataFrame,
     heatmap: pd.DataFrame | None,
     player: str,
 ) -> dict:
-    team = PLAYER_TEAM[player]
     pdf = pf[pf["player"] == player].copy()
     pdf["speed_ms"] = pd.to_numeric(pdf["speed_ms"], errors="coerce")
 
@@ -23,9 +27,9 @@ def compute_position(
     distance_m = _distance_m(pdf)
     distance_km = round(distance_m / 1000.0, 2)
 
-    # --- speed ---
-    valid_speed = pdf.loc[pdf["speed_ms"].notna() & (pdf["speed_ms"] > 0), "speed_ms"]
-    speed_max_kmh = round(float(valid_speed.max()) * 3.6, 1) if len(valid_speed) else 0.0
+    # --- speed (max on the smoothed speed, like the sprints) ---
+    smooth = _smoothed_speed(pdf["speed_ms"])
+    speed_max_kmh = round(float(np.nanmax(smooth)) * 3.6, 1) if np.isfinite(smooth).any() else 0.0
     in_play_speed = pdf.loc[
         (pdf["in_play"] == True) & pdf["speed_ms"].notna() & (pdf["speed_ms"] > 0),  # noqa: E712
         "speed_ms",
@@ -51,18 +55,6 @@ def compute_position(
     # --- position timeline ---
     timeline = _position_timeline(pdf)
 
-    # --- shot status ---
-    shot_status = _shot_status(hits, player)
-
-    # --- valid vs faults ---
-    valid_pct = _valid_pct(hits, player)
-
-    in_rally_mask = hits.get("in_rally", True)
-    total_shots = len(hits[
-        (hits["event"] == "player_hit") & (hits["player"] == player)
-        & (in_rally_mask == True)  # noqa: E712
-    ])
-
     # --- court coverage (vertical / horizontal) ---
     # Higher coverage = player uses more of the court area effectively
     if len(in_play_rows):
@@ -77,35 +69,20 @@ def compute_position(
     coverage = {"vertical_pct": vertical_coverage, "horizontal_pct": horizontal_coverage}
 
     # --- zone distribution (% of in-play time in each zone) ---
-    zones = {"attack_pct": 0, "defense_pct": 0, "transition_pct": 0}
-    if len(in_play_rows):
-        ys = in_play_rows["y_m"].values
-        n_frames = len(ys)
-        if team == "A":
-            # Team A plays y=0..10, net at y=10
-            defense = np.sum(ys < 4.0)
-            transition = np.sum((ys >= 4.0) & (ys < 7.0))
-            attack = np.sum(ys >= 7.0)
-        else:
-            # Team B plays y=10..20, net at y=10
-            defense = np.sum(ys > 16.0)
-            transition = np.sum((ys > 13.0) & (ys <= 16.0))
-            attack = np.sum(ys <= 13.0)
+    # Read from the distance to the net: teams change ends during a match
+    zones = {"attack_pct": 0.0, "defense_pct": 0.0, "transition_pct": 0.0}
+    dists = (pd.to_numeric(in_play_rows["y_m"], errors="coerce") - NET_Y).abs().dropna().to_numpy()
+    if len(dists):
+        attack = round(float(np.mean(dists < NET_ZONE_M)) * 100, 1)
+        defense = round(float(np.mean(dists >= BACK_ZONE_M)) * 100, 1)
         zones = {
-            "attack_pct": round(float(attack) / n_frames * 100, 1),
-            "defense_pct": round(float(defense) / n_frames * 100, 1),
-            "transition_pct": round(float(transition) / n_frames * 100, 1),
+            "attack_pct": attack,
+            "defense_pct": defense,
+            "transition_pct": round(100 - attack - defense, 1),
         }
 
-    # --- highlight ---
-    is_net = dist_net < 5.0
-    is_mid = 5.0 <= dist_net < 7.0
-    if is_net:
-        highlight = "Forte présence offensive au filet avec des transitions rapides"
-    elif is_mid:
-        highlight = "Excellente couverture en zone de transition"
-    else:
-        highlight = "Position de fond de court solide, bonne couverture défensive"
+    # Role and highlight use the same zones as the timeline and the zone split
+    zone = _court_zone(dist_net)
 
     return {
         "distance_km": distance_km,
@@ -113,12 +90,10 @@ def compute_position(
         "speed_avg_kmh": speed_avg_kmh,
         "surface_pct": surface_pct,
         "dist_to_net_m": dist_net,
+        "role": ROLE_LABELS[zone],
         "timeline": timeline,
-        "total_shots": total_shots,
-        "shot_status": shot_status,
-        "valid_pct": valid_pct,
         "performance_score": 0,
-        "highlight": highlight,
+        "highlight": HIGHLIGHTS[zone],
         "coverage": coverage,
         "zones": zones,
     }
@@ -165,95 +140,6 @@ def _position_timeline(pdf: pd.DataFrame, step: float = 30.0) -> list[dict]:
     while points and points[-1]["zone"] is None:
         points.pop()
     return points
-
-
-def _shot_status(hits: pd.DataFrame, player: str) -> dict:
-    """Classify each player_hit by the landing event (skip net_crossings)."""
-    in_rally_mask = hits.get("in_rally", True)
-    player_hits = hits[
-        (hits["event"] == "player_hit") & (hits["player"] == player)
-        & (in_rally_mask == True)  # noqa: E712
-    ].copy()
-    counts = {"rebond_sol": 0, "retour_direct": 0, "balle_au_filet": 0, "directe_vitre": 0}
-
-    for idx in player_hits.index:
-        pos = hits.index.get_loc(idx)
-        # Walk forward to find the landing event (skip net_crossings)
-        classified = False
-        for fwd in range(1, min(len(hits) - pos, 15)):
-            nxt = hits.iloc[pos + fwd]
-            ev = nxt["event"]
-            if ev == "net_crossing":
-                continue  # skip — the ball is in transit
-            elif ev == "floor_bounce":
-                real_ev = _reclassify_floor_bounce(
-                    ev, _safe_float(nxt.get("X")), _safe_float(nxt.get("Y")))
-                if real_ev.startswith("wall_"):
-                    counts["directe_vitre"] += 1
-                elif real_ev == "net_hit":
-                    counts["balle_au_filet"] += 1
-                else:
-                    counts["rebond_sol"] += 1
-                classified = True
-                break
-            elif ev == "net_hit":
-                counts["balle_au_filet"] += 1
-                classified = True
-                break
-            elif ev.startswith("wall_"):
-                counts["directe_vitre"] += 1
-                classified = True
-                break
-            elif ev == "player_hit":
-                # Opponent returned directly (volley)
-                counts["retour_direct"] += 1
-                classified = True
-                break
-        if not classified:
-            counts["rebond_sol"] += 1  # default
-
-    total = sum(counts.values()) or 1
-    return {k: round(v / total * 100) for k, v in counts.items()}
-
-
-def _valid_pct(hits: pd.DataFrame, player: str) -> int:
-    """Percentage of valid shots (not faults).
-
-    A fault is: net_hit, floor_bounce at the net, or floor_bounce out of bounds.
-    Uses same walk-forward logic as _shot_status (skipping net_crossings).
-    """
-    in_rally_mask = hits.get("in_rally", True)
-    player_hits = hits[
-        (hits["event"] == "player_hit") & (hits["player"] == player)
-        & (in_rally_mask == True)  # noqa: E712
-    ]
-    if player_hits.empty:
-        return 0
-
-    faults = 0
-    for idx in player_hits.index:
-        pos = hits.index.get_loc(idx)
-        for fwd in range(1, min(len(hits) - pos, 15)):
-            nxt = hits.iloc[pos + fwd]
-            ev = nxt["event"]
-            if ev == "net_crossing":
-                continue
-            elif ev == "net_hit":
-                faults += 1
-                break
-            elif ev == "floor_bounce":
-                y = _safe_float(nxt.get("Y"))
-                x = _safe_float(nxt.get("X"))
-                if abs(y - 10.0) < 0.7:
-                    faults += 1
-                elif x < 0 or x > COURT_WIDTH or y < 0 or y > COURT_LENGTH:
-                    faults += 1
-                break
-            else:
-                break
-
-    total = len(player_hits)
-    return round((total - faults) / total * 100) if total else 0
 
 
 def _performance_score(

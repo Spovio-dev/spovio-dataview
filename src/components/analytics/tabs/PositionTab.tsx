@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { TrendingUp, Activity, Compass, Target, Sparkles, ArrowLeftRight, ArrowUpDown, Navigation, Zap, MapPin, UserCheck } from 'lucide-react';
+import { TrendingUp, Activity, Compass, Target, ArrowLeftRight, ArrowUpDown, Navigation, Zap, MapPin, UserCheck } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
@@ -18,20 +18,21 @@ interface PositionTabProps {
 
 /** Timeline zone scale: 3 = net (0 m), 1.5 = mid-court (5 m), 0 = back wall (10 m) */
 const ZONE_LABELS: Record<number, string> = { 0: 'Fond', 1.5: 'Mi-court', 3: 'Filet' };
+// Same zone as the player card role (backend: distance to the net, 3 m / 6 m)
+const ROLE_BADGE: Record<string, string> = { 'FILET': 'Filet', 'MI-COURT': 'Mi-court', 'FOND DE COURT': 'Fond' };
 const zoneLabel = (value: number) => ZONE_LABELS[value] ?? '';
 
 export function PositionTab({ player, players, onSelectPlayer, analyticsData }: PositionTabProps) {
   const playerId = player.playerId || `J${player.id}`;
   const realPos = analyticsData?.position?.[playerId];
 
-  const { timelineData, surfaceCoverage, netDistance, highlightText, avgSpeed } = useMemo(() => {
+  const { timelineData, surfaceCoverage, netDistance, avgSpeed } = useMemo(() => {
     // ── Real data from backend ──
     if (realPos) {
       return {
         timelineData: realPos.timeline ?? [],
         surfaceCoverage: `${realPos.surface_pct}%`,
         netDistance: `${realPos.dist_to_net_m} m`,
-        highlightText: realPos.highlight || '',
         avgSpeed: realPos.speed_avg_kmh,
       };
     }
@@ -40,7 +41,6 @@ export function PositionTab({ player, players, onSelectPlayer, analyticsData }: 
       timelineData: [],
       surfaceCoverage: '-',
       netDistance: '-',
-      highlightText: '',
       avgSpeed: undefined as number | undefined,
     };
   }, [realPos]);
@@ -187,7 +187,7 @@ export function PositionTab({ player, players, onSelectPlayer, analyticsData }: 
           label="Distance"
           value={netDistance}
           subValue="au Filet"
-          badge={{ text: realPos ? (realPos.dist_to_net_m < 4 ? 'Filet' : realPos.dist_to_net_m < 7 ? 'Mi-court' : 'Fond') : 'Optimal', trend: 'check' }}
+          badge={{ text: realPos ? (ROLE_BADGE[realPos.role] ?? (realPos.dist_to_net_m < 3 ? 'Filet' : realPos.dist_to_net_m < 6 ? 'Mi-court' : 'Fond')) : 'Optimal', trend: 'check' }}
           color="emerald"
           infoKey="distance_filet"
         />
@@ -312,12 +312,6 @@ export function PositionTab({ player, players, onSelectPlayer, analyticsData }: 
             <Area type="monotone" dataKey="zone" stroke="#0066FF" strokeWidth={2} fill="url(#positionGradient)" />
           </AreaChart>
         </ResponsiveContainer>
-        <div className="mt-4 p-3 bg-primary/10 border border-primary/20 rounded-xl flex items-center gap-2 text-foreground">
-          <Sparkles className="w-4 h-4 text-primary shrink-0" />
-          <p className="text-sm">
-            <span className="font-medium">{highlightText}</span>
-          </p>
-        </div>
         </div>
       </motion.div>
     </div>

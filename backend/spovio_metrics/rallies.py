@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from .common import _opponent, _safe_float
-from .constants import COURT_WIDTH, FPS, PLAYER_TEAM, SHOT_ERRORS
+from .constants import (
+    BALL_IN_PLAY_AFTER_HIT_S, COURT_WIDTH, FPS, PLAYER_TEAM, SECOND_SERVE_MAX_GAP_S,
+    SERVE_HIT_LEAD_S, SHOT_ERRORS,
+)
 from .events import EventSeq, FrameIndex, judge_shot
 
 
@@ -13,29 +17,36 @@ def select_match_rallies(
     rallies: pd.DataFrame | None,
     serves_selected: pd.DataFrame | None,
 ) -> pd.DataFrame | None:
-    """Keep match-phase rallies (drop warm-up) when serves_selected says so.
+    """Rallies that are points of the match: all of them.
 
-    Rallies rebuilt from serves_all (end_reason == "estimated") are match play.
-    Without phase information every rally is kept.
+    The AI pipeline labels some serves "warm-up" (``phase`` column), but that
+    label is unreliable (whole matches were cut from their first minutes)
+    while its serve detection is trusted: every detected serve opens a match
+    point.  *serves_selected* is kept for compatibility.
     """
-    if rallies is None or rallies.empty:
-        return rallies
-    if (
-        serves_selected is None
-        or "phase" not in serves_selected.columns
-        or "rally" not in serves_selected.columns
-        or "rally" not in rallies.columns
-    ):
-        return rallies
-    match_rows = serves_selected[serves_selected["phase"] == "match"]
-    match_nums = set(
-        pd.to_numeric(match_rows["rally"], errors="coerce").dropna().astype(int).tolist()
-    )
-    rally_nums = pd.to_numeric(rallies["rally"], errors="coerce")
-    keep = rally_nums.isin(match_nums)
-    if "end_reason" in rallies.columns:
-        keep |= rallies["end_reason"] == "estimated"
-    return rallies[keep].reset_index(drop=True)
+    return rallies
+
+
+def _rally_spans(rallies: pd.DataFrame) -> list[tuple[pd.Series, float, float]]:
+    """(rally, first frame, last frame) of each rally's hits, in time order.
+
+    The serve hit is recorded up to SERVE_HIT_LEAD_S before the rally's
+    start frame, so the window opens that much earlier; it closes before the
+    next rally's window, so a point never takes the next point's serve.
+    """
+    rows = [r for _, r in rallies.sort_values("start_frame").iterrows()]
+    lead = SERVE_HIT_LEAD_S * FPS
+    starts = [_safe_float(r.get("start_frame")) for r in rows]
+    spans = []
+    for i, rally in enumerate(rows):
+        sf = starts[i]
+        ef = _safe_float(rally.get("end_frame"))
+        if sf == 0 and ef == 0:
+            continue
+        if i + 1 < len(rows) and starts[i + 1] > sf:
+            ef = min(ef, starts[i + 1] - lead - 1)
+        spans.append((rally, sf - lead, ef))
+    return spans
 
 
 def compute_rally_outcomes(rallies: pd.DataFrame | None, seq: EventSeq) -> list[dict]:
@@ -55,15 +66,19 @@ def compute_rally_outcomes(rallies: pd.DataFrame | None, seq: EventSeq) -> list[
     if rallies is None or rallies.empty:
         return outcomes
 
-    for _, rally in rallies.sort_values("start_frame").iterrows():
+    # Segments can overlap (a rally rebuilt from serves_all next to a detected
+    # one): a hit belongs to one point only, so a point is never counted twice.
+    used: set[int] = set()
+    for rally, f0, ef in _rally_spans(rallies):
         sf = _safe_float(rally.get("start_frame"))
-        ef = _safe_float(rally.get("end_frame"))
-        if sf == 0 and ef == 0:
-            continue
-        lo, hi = seq.span(sf, ef)
-        hit_pos = [k for k in range(lo, hi) if seq.is_hit(k) and seq.in_rally[k]]
+        lo, hi = seq.span(f0, ef)
+        hit_pos = [
+            k for k in range(lo, hi)
+            if seq.is_hit(k) and seq.in_rally[k] and k not in used
+        ]
         if not hit_pos:
             continue
+        used.update(hit_pos)
 
         last = hit_pos[-1]
         last_hitter = str(seq.player[last])
@@ -102,6 +117,73 @@ def compute_rally_outcomes(rallies: pd.DataFrame | None, seq: EventSeq) -> list[
     return outcomes
 
 
+def ball_in_play_s(rallies: pd.DataFrame | None, seq: EventSeq) -> float:
+    """Seconds of ball in play: each rally from its serve to shortly after its last hit.
+
+    A rally's segment can run until the next serve (rallies rebuilt from
+    serves_all do), which would count the pauses between points as play.
+    """
+    if rallies is None or rallies.empty:
+        return 0.0
+    total_frames = 0.0
+    covered_to = float("-inf")  # overlapping segments are counted once
+    for rally, f0, ef in _rally_spans(rallies):
+        sf = _safe_float(rally.get("start_frame"))
+        lo, hi = seq.span(f0, ef)
+        hit_frames = [seq.frame[k] for k in range(lo, hi) if seq.is_hit(k) and seq.in_rally[k]]
+        if not hit_frames:
+            continue
+        start = min(sf, min(hit_frames))  # play starts at the serve hit
+        end = min(ef, max(hit_frames) + BALL_IN_PLAY_AFTER_HIT_S * FPS)
+        total_frames += max(0.0, end - max(start, covered_to))
+        covered_to = max(covered_to, end)
+    return total_frames / FPS
+
+
+def _serve_side(fidx: FrameIndex, server: str, frame: float) -> str | None:
+    """Side ("R" / "L") the server stands on at the serve, from his position."""
+    nearby = fidx.window(server, frame - 10, frame + 10)
+    if nearby.empty:
+        return None
+    x = pd.to_numeric(nearby["x_m"], errors="coerce").iloc[0]
+    if not np.isfinite(x):
+        return None
+    return "R" if x >= COURT_WIDTH / 2 else "L"
+
+
+def split_first_serve_faults(
+    outcomes: list[dict], seq: EventSeq, fidx: FrameIndex,
+) -> tuple[list[dict], list[dict]]:
+    """Separate the missed 1st serves from the points.
+
+    The AI sometimes records a missed 1st serve as a rally of its own.  Such
+    a rally is a 1st-serve fault, not a point, when all the clues agree:
+
+    - its only hit is the server's serve;
+    - the same player serves again next, from the same side (after a point
+      the server changes side);
+    - that 2nd serve comes within SECOND_SERVE_MAX_GAP_S.
+
+    Returns (points, serve_faults); each fault carries ``second_serve_rally``.
+    """
+    points: list[dict] = []
+    faults: list[dict] = []
+    for i, o in enumerate(outcomes):
+        nxt = outcomes[i + 1] if i + 1 < len(outcomes) else None
+        if nxt is not None and o["hitters"] == [o["server"]] and nxt["server"] == o["server"]:
+            gap = seq.frame[nxt["hit_positions"][0]] - seq.frame[o["hit_positions"][0]]
+            side = _serve_side(fidx, o["server"], o["start_frame"])
+            if (
+                0 < gap <= SECOND_SERVE_MAX_GAP_S * FPS
+                and side is not None
+                and side == _serve_side(fidx, nxt["server"], nxt["start_frame"])
+            ):
+                faults.append({**o, "second_serve_rally": nxt["rally"]})
+                continue
+        points.append(o)
+    return points, faults
+
+
 def detect_second_serves(rallies: pd.DataFrame | None, fidx: FrameIndex) -> set[int]:
     """Rally numbers played on a 2nd serve (position-based heuristic).
 
@@ -117,12 +199,10 @@ def detect_second_serves(rallies: pd.DataFrame | None, fidx: FrameIndex) -> set[
     for _, rally in rallies.sort_values("start_frame").iterrows():
         srv = str(rally.get("server", ""))
         sf = _safe_float(rally.get("start_frame"))
-        nearby = fidx.window(srv, sf - 10, sf + 10)
-        if nearby.empty:
+        cur_side = _serve_side(fidx, srv, sf)
+        if cur_side is None:
             prev_server, prev_side = srv, None
             continue
-        x = pd.to_numeric(nearby["x_m"], errors="coerce").iloc[0]
-        cur_side = "R" if x >= COURT_WIDTH / 2 else "L"
         if srv == prev_server and prev_side is not None and cur_side == prev_side:
             second.add(int(_safe_float(rally.get("rally"), -1)))
         prev_server, prev_side = srv, cur_side

@@ -5,8 +5,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .common import _fmt_time, _fmt_time_tick, _frame_dt
+from .common import _fmt_time, _fmt_time_tick, _frame_dt, _pct_parts, _smoothed_speed
 from .constants import (
+    ACCEL_SMOOTH_FRAMES,
+    COURT_LENGTH,
+    COURT_WIDTH,
     DEFAULT_WEIGHT_KG,
     DT,
     FPS,
@@ -14,6 +17,7 @@ from .constants import (
     INTENSITY_LOW,
     MAX_GAP_FRAMES,
     MET_PADEL,
+    OFF_COURT_MARGIN_M,
     SPRINT_MIN_FRAMES,
     SPRINT_SPEED_THRESHOLD,
 )
@@ -21,10 +25,11 @@ from .constants import (
 
 def compute_intensity(
     pf: pd.DataFrame,
-    rallies: pd.DataFrame,
+    effective_s: float,
     player: str,
     weight_kg: float = DEFAULT_WEIGHT_KG,
 ) -> dict:
+    """*effective_s*: ball-in-play time of the video (see rallies.ball_in_play_s)."""
     pdf = pf[pf["player"] == player].copy()
     pdf["speed_ms"] = pd.to_numeric(pdf["speed_ms"], errors="coerce")
     pdf["t"] = pd.to_numeric(pdf["t"], errors="coerce")
@@ -36,23 +41,17 @@ def compute_intensity(
     low = int(np.sum(speeds < INTENSITY_LOW))
     high = int(np.sum(speeds > INTENSITY_HIGH))
     med = total - low - high
-    dist = {
-        "faible": round(low / total * 100),
-        "moyen": round(med / total * 100),
-        "eleve": round(high / total * 100),
+    # Shares of time that add up to exactly 100
+    dist = _pct_parts({"faible": low, "moyen": med, "eleve": high}) if len(speeds) else {
+        "faible": 0, "moyen": 0, "eleve": 0,
     }
 
     # --- sprints ---
     sprints_data = _detect_sprints(pdf)
 
-    # --- effective time (computed before player_load which needs it) ---
-    if rallies is not None and not rallies.empty:
-        rallies = rallies.copy()
-        rallies["duration_s"] = pd.to_numeric(rallies["duration_s"], errors="coerce")
-        effective_s = float(rallies["duration_s"].sum())
-    else:
-        effective_s = 0.0
+    # --- effective time ---
     total_s = float(pdf["t"].max()) if len(pdf) else 0.0
+    effective_s = min(effective_s, total_s)
     effective_min = round(effective_s / 60.0)
     total_min = round(total_s / 60.0)
 
@@ -69,9 +68,8 @@ def compute_intensity(
     player_load = round(load_per_min * 0.8, 1)  # ~0.8 gives ~200-350 range
     player_load = max(0.0, min(500.0, player_load))
 
-    # --- calories ---
-    effective_hours = effective_s / 3600.0
-    calories = round(MET_PADEL * weight_kg * effective_hours)
+    # --- calories (the MET of padel applies to the whole session) ---
+    calories = round(MET_PADEL * weight_kg * total_s / 3600.0)
 
     # --- recovery ---
     if player_load < 200:
@@ -120,6 +118,7 @@ def _detect_sprints(pdf: pd.DataFrame) -> dict:
     use the time actually covered by each row.
     """
     speeds = pdf["speed_ms"].fillna(0.0).to_numpy(dtype=float)
+    smooth = _smoothed_speed(pdf["speed_ms"])  # same max speed as the Position tab
     frames = pd.to_numeric(pdf["frame"], errors="coerce").to_numpy(dtype=float)
     dt = _frame_dt(frames)
     gap_break = np.zeros(len(speeds), dtype=bool)
@@ -134,7 +133,7 @@ def _detect_sprints(pdf: pd.DataFrame) -> dict:
             sprints.append({
                 "duration_s": round(float(np.sum(dt[start:end])), 2),
                 "distance_m": round(float(np.sum(speeds[start:end] * dt[start:end])), 1),
-                "max_speed_ms": float(np.max(speeds[start:end])),
+                "max_speed_ms": float(np.nanmax(smooth[start:end], initial=0.0)),
             })
 
     start = None
@@ -173,8 +172,26 @@ def _acceleration_timeline(pdf: pd.DataFrame) -> tuple[list[dict], dict, dict]:
     Missing speeds are NOT replaced by 0 (that created fake +/-60 m/s² spikes
     at every tracking gap): an acceleration is only computed between two
     measured speeds less than MAX_GAP_FRAMES apart.
+
+    Tracking errors make the position jump for a few frames (sometimes behind
+    the back wall), which gave impossible peaks (-12 to -17 m/s²).  So the
+    speed is first taken on a 0.5 s rolling median (ACCEL_SMOOTH_FRAMES) and
+    positions outside the court are dropped; the timeline and the peaks use
+    that same series.
     """
-    speeds = pd.to_numeric(pdf["speed_ms"], errors="coerce").to_numpy(dtype=float)
+    speeds = pd.to_numeric(pdf["speed_ms"], errors="coerce").to_numpy(dtype=float).copy()
+    if {"x_m", "y_m"} <= set(pdf.columns):
+        x = pd.to_numeric(pdf["x_m"], errors="coerce").to_numpy(dtype=float)
+        y = pd.to_numeric(pdf["y_m"], errors="coerce").to_numpy(dtype=float)
+        m = OFF_COURT_MARGIN_M
+        off_court = (x < -m) | (x > COURT_WIDTH + m) | (y < -m) | (y > COURT_LENGTH + m)
+        speeds[off_court] = np.nan
+    speeds = (
+        pd.Series(speeds)
+        .rolling(ACCEL_SMOOTH_FRAMES, center=True, min_periods=ACCEL_SMOOTH_FRAMES)
+        .median()
+        .to_numpy()
+    )
     times = pd.to_numeric(pdf["t"], errors="coerce").fillna(0.0).to_numpy(dtype=float)
     frames = pd.to_numeric(pdf["frame"], errors="coerce").to_numpy(dtype=float)
     empty_peak = {"value": 0, "time": "0:00"}
@@ -189,7 +206,7 @@ def _acceleration_timeline(pdf: pd.DataFrame) -> tuple[list[dict], dict, dict]:
 
     # Rolling mean over 1 s (25 frames), ignoring NaN
     accel_smooth = (
-        pd.Series(accel).rolling(window=25, center=True, min_periods=5).mean().to_numpy()
+        pd.Series(accel).rolling(window=25, center=True, min_periods=13).mean().to_numpy()
     )
 
     # Resample every 5 s

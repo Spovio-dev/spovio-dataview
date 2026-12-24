@@ -6,7 +6,9 @@ import numpy as np
 import pandas as pd
 
 from .common import _distance_m, _fmt_time_tick
-from .constants import PARTNER_DIST_MAX, PARTNER_DIST_MIN, SPRINT_SPEED_THRESHOLD, TEAM_PLAYERS
+from .constants import (
+    BACK_ZONE_M, NET_Y, NET_ZONE_M, PARTNER_DIST_MAX, PARTNER_DIST_MIN, SPRINT_SPEED_THRESHOLD, TEAM_PLAYERS,
+)
 
 
 def compute_team(
@@ -41,14 +43,11 @@ def compute_team(
     too_far = round(float((dist > PARTNER_DIST_MAX).mean()) * 100)
     optimal = 100 - too_close - too_far
 
-    # Formation — Team A plays y=0..10 (fond=y<4, filet=y>7)
-    #             Team B plays y=10..20 (fond=y>16, filet=y<13)
-    if team == "A":
-        both_fond = (merged["y_m_1"] < 4) & (merged["y_m_2"] < 4)
-        at_least_one_filet = (merged["y_m_1"] > 7) | (merged["y_m_2"] > 7)
-    else:
-        both_fond = (merged["y_m_1"] > 16) & (merged["y_m_2"] > 16)
-        at_least_one_filet = (merged["y_m_1"] < 13) | (merged["y_m_2"] < 13)
+    # Formation, from the distance to the net (teams change ends)
+    d1 = (merged["y_m_1"] - NET_Y).abs()
+    d2 = (merged["y_m_2"] - NET_Y).abs()
+    both_fond = (d1 >= BACK_ZONE_M) & (d2 >= BACK_ZONE_M)
+    at_least_one_filet = (d1 < NET_ZONE_M) | (d2 < NET_ZONE_M)
 
     def_pct = round(float(both_fond.mean()) * 100)
     off_pct = round(float(at_least_one_filet.mean()) * 100)
@@ -89,6 +88,7 @@ def compute_team(
         "formation_def_pct": def_pct,
         "formation_off_pct": off_pct,
         "distance_timeline": dist_timeline,
+        "optimal_band_m": [PARTNER_DIST_MIN, PARTNER_DIST_MAX],
         "zone_distribution": {
             "optimal_5_7m": optimal,
             "too_far_7m": too_far,
@@ -107,6 +107,7 @@ def _empty_team(p1: str, p2: str) -> dict:
         "formation_def_pct": 0,
         "formation_off_pct": 0,
         "distance_timeline": [],
+        "optimal_band_m": [PARTNER_DIST_MIN, PARTNER_DIST_MAX],
         "zone_distribution": {"optimal_5_7m": 0, "too_far_7m": 0, "too_close_5m": 0},
         "effort_split": {p1: 50, p2: 50},
         "effort_details": {
@@ -189,10 +190,10 @@ def compute_team_coordination(
     merged["x_spread"] = (merged["x1"] - merged["x2"]).abs()
     merged["y_spread"] = (merged["y1"] - merged["y2"]).abs()
     n = len(merged)
-    both_net = len(merged[merged["y1"].between(7.5, 12.5) & merged["y2"].between(7.5, 12.5)])
-    both_back = len(merged[
-        ((merged["y1"] < 5) | (merged["y1"] > 15)) & ((merged["y2"] < 5) | (merged["y2"] > 15))
-    ])
+    d1 = (merged["y1"] - NET_Y).abs()
+    d2 = (merged["y2"] - NET_Y).abs()
+    both_net = int(((d1 < NET_ZONE_M) & (d2 < NET_ZONE_M)).sum())
+    both_back = int(((d1 >= BACK_ZONE_M) & (d2 >= BACK_ZONE_M)).sum())
     return {
         "avg_dist_m": round(float(merged["dist"].mean()), 2),
         "x_spread_m": round(float(merged["x_spread"].mean()), 2),

@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Crosshair, BarChart3, Activity, RotateCw, Map } from 'lucide-react';
+import { Crosshair, BarChart3, RotateCw, Map } from 'lucide-react';
 import { InfoPopup } from './InfoPopup';
 import { SECTION_INFO } from './sectionInfo';
 import type { AnalyticsPlayer } from './PlayerSelector';
 import type { MatchAnalytics } from '@/types/analytics';
+import { SHOT_STATUS_COLOR, SHOT_STATUS_LABEL, statusColor, visibleStatuses } from '@/lib/shotStatus';
 
 interface HeatmapProps {
   player?: AnalyticsPlayer;
@@ -206,9 +207,7 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
   const playerId = player?.playerId || `J${player?.id || 1}`;
   const isTeamB = playerId === 'J3' || playerId === 'J4';
   const realPos = analyticsData?.position?.[playerId];
-  const realSummary = analyticsData?.summary?.[playerId];
 
-  const totalShots = player?.shots || 0;
   const realShots = analyticsData?.shots?.[playerId];
 
   const realBlobs = useMemo((): Blob[] | null => {
@@ -234,13 +233,6 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
   const realLandings = useMemo((): BallLanding[] | null => {
     const tm = realShots?.target_map;
     if (!tm?.length) return null;
-    const typeColor: Record<string, string> = {
-      floor_bounce: "#38BDF8",
-      wall_Y0: "#F59E0B", wall_Y20: "#F59E0B",
-      wall_X0: "#F59E0B", wall_X10: "#F59E0B",
-      net_hit: "#EF4444",
-      player_hit: "#10B981",
-    };
     return tm.map((t, i) => {
       // Apply Team B symmetry, then force all dots to opponent's side (y>=10 → top/LEFT)
       let tx = isTeamB ? 10 - t.x : t.x;
@@ -250,48 +242,37 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
         id: i,
         x: M + (tx / 10) * CW,
         y: M + ((20 - ty) / 20) * CH,
-        color: typeColor[t.type] || "#10B981",
+        color: statusColor(t.type),
         size: 2.2,
       };
     });
   }, [realShots, isTeamB]);
 
   const displayData = useMemo(() => {
-    const total = realShots?.total ?? totalShots;
     if (realPos?.shot_status) {
       const ss = realPos.shot_status;
-      const zones = [
-        { label: "Rebond au sol", pct: ss.rebond_sol ?? 0, color: "#38BDF8", delta: "" },
-        { label: "Retour direct", pct: ss.retour_direct ?? 0, color: "#10B981", delta: "" },
-        { label: "Balle au filet", pct: ss.balle_au_filet ?? 0, color: "#EF4444", delta: "" },
-        { label: "Directe vitre", pct: ss.directe_vitre ?? 0, color: "#F59E0B", delta: "" },
-      ];
-      const validPct = realPos.valid_pct ?? 84;
+      // Counts come from the same per-shot calls as the court dots
+      const counts = realShots?.status_counts;
+      const keys = visibleStatuses(counts ?? ss);
+      // "Non déterminé" stays on the court legend (grey dots), not in the bars
+      const zones = keys.filter((k) => k !== 'incertain').map((k) => ({
+        label: SHOT_STATUS_LABEL[k], pct: ss[k] ?? 0, color: SHOT_STATUS_COLOR[k], delta: "",
+      }));
       return {
         zones,
-        baselineRatio: validPct,
-        netRatio: 100 - validPct,
-        legend: [
-          { label: "Retour direct", count: Math.round((ss.retour_direct ?? 0) * total / 100), color: "#10B981" },
-          { label: "Rebond au sol", count: Math.round((ss.rebond_sol ?? 0) * total / 100), color: "#38BDF8" },
-          { label: "Balle au filet", count: Math.round((ss.balle_au_filet ?? 0) * total / 100), color: "#EF4444" },
-          { label: "Directe vitre", count: Math.round((ss.directe_vitre ?? 0) * total / 100), color: "#F59E0B" },
-        ],
+        legend: counts
+          ? keys.map((k) => ({ label: SHOT_STATUS_LABEL[k], count: counts[k] ?? 0, color: SHOT_STATUS_COLOR[k] }))
+          : null,
       };
     }
     return {
       zones: [],
-      baselineRatio: 0,
-      netRatio: 0,
       legend: null,
     };
-  }, [realPos, realShots, totalShots]);
-
-  const perfScore = realSummary?.overall_score ?? realPos?.performance_score ?? player?.performanceScore ?? 72;
+  }, [realPos, realShots]);
 
   const speedVal = player?.maxSpeed ? `${player.maxSpeed}` : "-";
   const shotsVal = player?.shots ? `${player.shots}` : "-";
-  const perfVal = `${perfScore}`;
 
   const quickStats = [
     { label: "Frappes", value: shotsVal, unit: "" },
@@ -414,66 +395,6 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
             </div>
           </div>
 
-          <div className="flex items-center justify-between px-3 py-2 bg-gradient-to-r from-emerald-500 to-teal-600">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Valides vs Fautes</span>
-              <span className="text-[10px] font-mono text-white/80">{displayData.baselineRatio}%</span>
-            </div>
-            <InfoPopup {...SECTION_INFO.valides_fautes} />
-          </div>
-
-          {/* Valid Shots vs Direct Faults Ratio */}
-          <div className="flex flex-col gap-2 px-4 sm:px-5 py-3">
-            <div className="flex h-2.5 w-full rounded-full overflow-hidden gap-0.5">
-              <div
-                style={{
-                  width: `${displayData.baselineRatio}%`,
-                  backgroundColor: "#10B981",
-                  boxShadow: "0 0 8px #10B98166",
-                  borderRadius: "4px 0 0 4px",
-                }}
-              />
-              <div
-                style={{
-                  width: `${displayData.netRatio}%`,
-                  backgroundColor: "#EF4444",
-                  boxShadow: "0 0 8px #EF444466",
-                  borderRadius: "0 4px 4px 0",
-                }}
-              />
-            </div>
-            <div className="flex justify-between text-[10px] font-mono">
-              <div className="flex flex-col">
-                <span className="font-bold text-emerald-500">{displayData.baselineRatio}%</span>
-                <span className="text-muted-foreground">Balles en jeu</span>
-              </div>
-              <div className="flex flex-col items-end">
-                <span className="font-bold text-red-500">{displayData.netRatio}%</span>
-                <span className="text-muted-foreground">Fautes directes</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between px-3 py-2 bg-gradient-to-r from-primary to-indigo-600">
-            <div className="flex items-center gap-1.5">
-              <Activity size={13} className="text-white" />
-              <span className="text-[10px] font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Score de Performance</span>
-            </div>
-            <InfoPopup {...SECTION_INFO.score_performance} />
-          </div>
-
-          {/* Performance Index Callout */}
-          <div className="flex flex-col gap-1 px-4 sm:px-5 py-3">
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold font-mono text-primary drop-shadow-[0_0_12px_hsl(var(--primary)/0.5)]">
-                {perfVal}%
-              </span>
-              <span className="text-xs text-muted-foreground">/ 100%</span>
-            </div>
-            <div className="text-[10px] text-muted-foreground">
-              Composite : frappes · couverture · vitesse · précision
-            </div>
-          </div>
         </aside>
       </div>
     </motion.div>

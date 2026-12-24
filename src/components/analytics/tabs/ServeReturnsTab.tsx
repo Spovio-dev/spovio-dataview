@@ -8,6 +8,7 @@ import { InfoPopup } from '../InfoPopup';
 import { SECTION_INFO } from '../sectionInfo';
 import type { MatchAnalytics } from '@/types/analytics';
 
+
 interface ServeReturnsTabProps {
   player: AnalyticsPlayer;
   analyticsData?: MatchAnalytics;
@@ -267,9 +268,8 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
         if (!enriched) return null;
         const warmup = enriched.warmup_filter;
         const side = enriched.side_performance;
-        const endings = enriched.rally_endings;
         const rallyLen = enriched.rally_length;
-        const hasAny = (warmup?.match_serves ?? 0) > 0 || (side?.deuce_rallies ?? 0) > 0 || (Object.keys(endings || {}).length > 0) || (rallyLen?.avg_exchanges ?? 0) > 0;
+        const hasAny = (warmup?.match_serves ?? 0) > 0 || (side?.deuce_rallies ?? 0) > 0 || (rallyLen?.avg_exchanges ?? 0) > 0;
         if (!hasAny) return null;
         return (
           <>
@@ -285,16 +285,12 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
                   <InfoPopup {...SECTION_INFO.phases_cotes} />
                 </div>
                 <div className="p-6 space-y-4">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-3 gap-3">
                   {(warmup?.match_serves ?? 0) > 0 && (
                     <>
                       <div className="bg-primary/10 rounded-xl p-3 text-center">
                         <p className="text-xl font-extrabold text-primary">{warmup.match_serves}</p>
                         <p className="text-[10px] text-muted-foreground font-semibold uppercase">Services match</p>
-                      </div>
-                      <div className="bg-muted/50 rounded-xl p-3 text-center">
-                        <p className="text-xl font-extrabold text-muted-foreground">{warmup.warmup_serves}</p>
-                        <p className="text-[10px] text-muted-foreground font-semibold uppercase">Services échauffement</p>
                       </div>
                     </>
                   )}
@@ -316,7 +312,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
             )}
 
             {/* Rally endings + Rally length */}
-            {(Object.keys(endings || {}).length > 0 || (rallyLen?.avg_exchanges ?? 0) > 0) && (
+            {(rallyLen?.avg_exchanges ?? 0) > 0 && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}
                 className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
@@ -344,18 +340,6 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
                     <div className="bg-emerald-500/10 rounded-xl p-3 text-center">
                       <p className="text-xl font-extrabold text-emerald-500">{rallyLen.long_pct}%</p>
                       <p className="text-[10px] text-muted-foreground font-semibold uppercase">Rallies longs (&gt;6)</p>
-                    </div>
-                  </div>
-                )}
-                {Object.keys(endings || {}).length > 0 && (
-                  <div>
-                    <p className="text-xs font-semibold text-muted-foreground uppercase mb-2">Fin de rally</p>
-                    <div className="flex flex-wrap gap-2">
-                      {Object.entries(endings ?? {}).map(([reason, count]) => (
-                        <span key={reason} className="bg-muted/50 rounded-lg px-3 py-1.5 text-xs font-semibold">
-                          {reason}: <span className="text-primary">{count}</span>
-                        </span>
-                      ))}
                     </div>
                   </div>
                 )}

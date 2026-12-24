@@ -8,8 +8,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .common import _pct, _safe_float
-from .constants import FPS, PLAYER_TEAM
+from .common import _court_zone, _pct, _pct_parts, _safe_float
+from .constants import FPS, NET_Y, NET_ZONE_M, PLAYER_TEAM
 from .events import EventSeq, FrameIndex
 
 
@@ -17,15 +17,15 @@ def compute_cross_csv(
     fidx: FrameIndex,
     seq: EventSeq,
     rallies: pd.DataFrame | None,
-    match_rallies: pd.DataFrame | None,
     outcomes: list[dict],
     ball: pd.DataFrame | None,
     player: str,
 ) -> dict:
     """Cross-CSV fusion analytics combining 2+ data sources.
 
-    *rallies* (warm-up included) feed the physical metrics (fatigue);
-    *match_rallies* / *outcomes* feed the point-based ones.
+    *rallies* (every rally) feed the physical metrics (fatigue);
+    *outcomes* (match points) feed the point-based ones.  Zones are read from
+    the distance to the net (common._court_zone): teams change ends.
     """
     result: dict[str, Any] = {}
     team = PLAYER_TEAM[player]
@@ -54,24 +54,19 @@ def compute_cross_csv(
     }
 
     # ---- Hit zone: player position at each of his hits ----
-    net_zone = mid_zone = back_zone = 0
+    zone_counts = {"net": 0, "mid": 0, "back": 0}
     for k in own_hits:
         f = seq.frame[k]
         pos = fidx.window(player, f - 2, f + 2)
-        if pos.empty:
-            continue
-        y = pos["y_m"].iloc[0]
-        if 7.5 < y < 12.5:
-            net_zone += 1
-        elif (team == "A" and y < 5) or (team == "B" and y > 15):
-            back_zone += 1
-        else:
-            mid_zone += 1
-    total_zone = net_zone + mid_zone + back_zone
+        y = float(pos["y_m"].iloc[0]) if not pos.empty else float(seq.y[k])  # else: the ball
+        if math.isfinite(y):
+            zone_counts[_court_zone(abs(y - NET_Y))] += 1
+    zone_pct = _pct_parts(zone_counts)
     result["hit_zone"] = {
-        "net_pct": _pct(net_zone, total_zone),
-        "mid_pct": _pct(mid_zone, total_zone),
-        "back_pct": _pct(back_zone, total_zone),
+        "net_pct": zone_pct["net"],
+        "mid_pct": zone_pct["mid"],
+        "back_pct": zone_pct["back"],
+        "counts": zone_counts,
     }
 
     # ---- Net approach win rate (same outcomes as match_stats) ----
@@ -80,7 +75,7 @@ def compute_cross_csv(
         pr = fidx.window(player, o["start_frame"], o["end_frame"])
         if pr.empty:
             continue
-        if int(pr["y_m"].between(7.5, 12.5).sum()) > 5:
+        if int(((pr["y_m"] - NET_Y).abs() < NET_ZONE_M).sum()) > 5:
             net_approaches += 1
             if o["winning_team"] == team:
                 net_wins += 1
@@ -137,23 +132,22 @@ def compute_cross_csv(
         result["ball_height"] = {"avg_max_m": 0, "high_ball_pct": 0, "total_analyzed": 0}
 
     # ---- Serve+1: what the server does in the second after serving ----
-    if match_rallies is not None and not match_rallies.empty:
-        served = match_rallies[match_rallies["server"].astype(str) == player]
+    # On the points the player served (the Services count of the Service tab)
+    served = [o for o in outcomes if o["server"] == player]
+    if served:
         post_speeds: list[float] = []
         to_net = 0
-        for _, r in served.iterrows():
-            sf = _safe_float(r.get("start_frame"))
+        for o in served:
+            sf = o["start_frame"]
             post = fidx.window(player, sf + 25, sf + 50)
             pre = fidx.window(player, sf, sf + 10)
             if len(post) > 0 and len(pre) > 0:
                 post_speed = float(pd.to_numeric(post["speed_ms"], errors="coerce").mean())
                 if math.isfinite(post_speed):
                     post_speeds.append(post_speed)
-                pre_y = float(pre["y_m"].mean())
-                post_y = float(post["y_m"].mean())
-                if team == "A" and post_y > pre_y + 1:
-                    to_net += 1
-                elif team == "B" and post_y < pre_y - 1:
+                pre_dist = float((pre["y_m"] - NET_Y).abs().mean())
+                post_dist = float((post["y_m"] - NET_Y).abs().mean())
+                if post_dist < pre_dist - 1:
                     to_net += 1
         result["serve_plus_one"] = {
             "avg_speed_kmh": round(float(np.mean(post_speeds)) * 3.6, 1) if post_speeds else 0,

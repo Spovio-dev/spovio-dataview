@@ -8,7 +8,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from .constants import FPS, MAX_GAP_FRAMES, NET_Y, PLAYER_TEAM, TEAM_PLAYERS
+from .constants import (
+    BACK_ZONE_M, FPS, MAX_GAP_FRAMES, NET_Y, NET_ZONE_M, PLAYER_TEAM, SPEED_SMOOTH_FRAMES, TEAM_PLAYERS,
+)
 
 
 def _safe_float(v: Any, default: float = 0.0) -> float:
@@ -17,23 +19,6 @@ def _safe_float(v: Any, default: float = 0.0) -> float:
         return f if math.isfinite(f) else default
     except (TypeError, ValueError):
         return default
-
-
-def _reclassify_floor_bounce(evt: str, x: float, y: float) -> str:
-    """If a floor_bounce is very close to a wall or net, reclassify it."""
-    if evt != "floor_bounce":
-        return evt
-    if abs(y - 10.0) < 0.7:
-        return "net_hit"
-    if x < 0.5:
-        return "wall_X0"
-    if x > 9.5:
-        return "wall_X10"
-    if y < 0.5:
-        return "wall_Y0"
-    if y > 19.5:
-        return "wall_Y20"
-    return evt
 
 
 def _fmt_time(seconds: float) -> str:
@@ -119,3 +104,33 @@ def _distance_m(pdf: pd.DataFrame) -> float:
 
 def _pct(n: float, d: float, ndigits: int = 1) -> float:
     return round(n / max(d, 1) * 100, ndigits)
+
+
+def _pct_parts(counts: dict[str, int]) -> dict[str, int]:
+    """Whole percentages of *counts* that add up to exactly 100 (largest remainder)."""
+    total = sum(counts.values())
+    if total <= 0:
+        return {k: 0 for k in counts}
+    raw = {k: v * 100 / total for k, v in counts.items()}
+    parts = {k: int(v) for k, v in raw.items()}
+    for k in sorted(raw, key=lambda k: raw[k] - parts[k], reverse=True)[: 100 - sum(parts.values())]:
+        parts[k] += 1
+    return parts
+
+
+def _court_zone(dist_net: float) -> str:
+    """"net", "mid" or "back" from the distance to the net, whatever the end."""
+    if dist_net < NET_ZONE_M:
+        return "net"
+    if dist_net < BACK_ZONE_M:
+        return "mid"
+    return "back"
+
+
+ROLE_LABELS = {"net": "FILET", "mid": "MI-COURT", "back": "FOND DE COURT"}
+
+
+def _smoothed_speed(speeds: Any) -> np.ndarray:
+    """Speeds (m/s) on a centred rolling median: removes one-frame tracking jumps."""
+    s = pd.Series(pd.to_numeric(pd.Series(speeds), errors="coerce").to_numpy(dtype=float))
+    return s.rolling(SPEED_SMOOTH_FRAMES, center=True, min_periods=SPEED_SMOOTH_FRAMES).median().to_numpy()

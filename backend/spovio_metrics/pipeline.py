@@ -14,7 +14,10 @@ from .points import (
     compute_contribution, compute_match_stats, compute_point_confidence, compute_serve_returns,
 )
 from .position import _heatmap_cells, _performance_score, compute_position
-from .rallies import compute_rally_outcomes, detect_second_serves, select_match_rallies
+from .rallies import (
+    ball_in_play_s, compute_rally_outcomes, detect_second_serves, select_match_rallies,
+    split_first_serve_faults,
+)
 from .shots import compute_shots
 from .summary import _compute_targeting_score, compute_radar, compute_summary
 from .team import compute_team, compute_team_coordination
@@ -88,7 +91,8 @@ def _add_far_team_rallies(
     if not missing_servers or "serve_player" not in serves_all.columns:
         return rallies
 
-    match_serves = serves_all[serves_all["phase"] == "match"].copy()
+    # Every detected serve is match play (the AI's warm-up label is not used)
+    match_serves = serves_all.copy()
     match_serves["server"] = match_serves["serve_player"].apply(
         lambda v: f"J{int(float(v))}" if pd.notna(v) else ""
     )
@@ -170,6 +174,28 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
     second_serves = detect_second_serves(rallies, fidx)
     match_rallies = select_match_rallies(rallies, serves_selected)
     outcomes = compute_rally_outcomes(match_rallies, seq)
+    # Missed 1st serves recorded as rallies are not points: the 2nd serve follows
+    outcomes, serve_faults = split_first_serve_faults(outcomes, seq, fidx)
+    second_serves |= {f["second_serve_rally"] for f in serve_faults}
+    effective_s = ball_in_play_s(rallies, seq)
+
+    # Hit-based metrics (shots, faults, possession, effort...) count the shots
+    # of the match points, the same ones the score and the contribution use:
+    # ball pickups between points are left out; missed 1st serves count.
+    if outcomes or serve_faults:
+        counted = np.zeros(len(hits), dtype=bool)
+        counted[[k for o in outcomes + serve_faults for k in o["hit_positions"]]] = True
+        hits["in_rally"] = counted
+        seq.in_rally = counted
+
+    # The rallies that are points of the match (one per rally outcome):
+    # rally endings, rally length and serve sides count the same points as
+    # the score.
+    point_rallies = match_rallies
+    if outcomes and match_rallies is not None and "rally" in match_rallies.columns:
+        point_ids = {o["rally"] for o in outcomes}
+        rally_ids = pd.to_numeric(match_rallies["rally"], errors="coerce")
+        point_rallies = match_rallies[rally_ids.isin(point_ids)].reset_index(drop=True)
 
     players = list(PLAYER_TEAM)
 
@@ -180,14 +206,10 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
     ball_points = len(ball) if ball is not None else 0
     ball_coverage = round(ball_points / total_frames * 100, 1) if total_frames else 0
 
-    # Physical metrics cover the whole video (warm-up included, like distance);
-    # point-based metrics (contribution, serve, match stats) use match rallies.
+    # Physical metrics cover the whole video; point-based metrics
+    # (contribution, serve, match stats) use the rallies that are points.
     rallies_count = len(rallies) if rallies is not None else 0
     match_rallies_count = len(match_rallies) if match_rallies is not None else 0
-    if rallies is not None and not rallies.empty:
-        effective_s = round(float(rallies["duration_s"].sum()))
-    else:
-        effective_s = 0
 
     # Per-player computations
     position_data = {}
@@ -201,15 +223,16 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
     player_cards = []
 
     for p in players:
-        pos = compute_position(pf, hits, heatmap, p)
-        intens = compute_intensity(pf, rallies, p)
-        sh = compute_shots(hits, p, seq)
+        pos = compute_position(pf, heatmap, p)
+        intens = compute_intensity(pf, effective_s, p)
+        sh = compute_shots(hits, p, seq, outcomes, serve_faults)
         contrib = compute_contribution(outcomes, p)
-        serve_ret = compute_serve_returns(match_rallies, seq, outcomes, second_serves, p)
-        cross = compute_cross_csv(fidx, seq, rallies, match_rallies, outcomes, ball, p)
+        serve_ret = compute_serve_returns(seq, outcomes, second_serves, p)
+        cross = compute_cross_csv(fidx, seq, rallies, outcomes, ball, p)
+        sh["hit_zone"] = cross["hit_zone"]
         enriched = compute_enriched(
             hits_rich, net_passes, player_hand, players_stats,
-            serves_selected, match_rallies, hits, p,
+            serves_selected, point_rallies, hits, p,
         )
         summ = compute_summary(pos, intens, sh, serve_ret, p)
         radar = compute_radar(pos, sh, serve_ret, _compute_targeting_score(seq, fidx, ball, p))
@@ -220,9 +243,13 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "timeline": pos["timeline"],
             "surface_pct": pos["surface_pct"],
             "dist_to_net_m": pos["dist_to_net_m"],
-            "total_shots": pos["total_shots"],
-            "shot_status": pos["shot_status"],
-            "valid_pct": round(100 - sh.get("fault_pct", 0)),
+            "role": pos["role"],
+            # Shot status from the Shots tab, so both tabs show the same split
+            "total_shots": sh["total"],
+            "shot_status": sh["status_pct"],
+            "valid_pct": sh["valid_pct"],
+            "fault_pct": sh["fault_pct"],
+            "uncertain_pct": sh["uncertain_pct"],
             "performance_score": pos["performance_score"],
             "highlight": pos["highlight"],
             "speed_avg_kmh": pos["speed_avg_kmh"],
@@ -236,7 +263,6 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
         intensity_data[p]["reaction_time"] = cross["reaction_time"]
         intensity_data[p]["fatigue"] = cross["fatigue"]
         shots_data[p] = sh
-        shots_data[p]["hit_zone"] = cross["hit_zone"]
         shots_data[p]["ball_height"] = cross["ball_height"]
         contribution_data[p] = contrib
         contribution_data[p]["net_approach"] = cross["net_approach"]
@@ -246,8 +272,6 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
 
         # Player card for frontend
         net_pct = round(100 - pos["dist_to_net_m"] / 10 * 100)
-        d = pos["dist_to_net_m"]
-        role = "FILET" if d < 3.5 else ("MI-COURT" if d < 6.5 else "FOND DE COURT")
         player_cards.append({
             "player_slot": PLAYER_SLOT[p],
             "player_name": f"Player {PLAYER_SLOT[p]}",
@@ -259,7 +283,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
                 "avg_speed_kmh": pos["speed_avg_kmh"],
             },
             "shots_data": {"total_shots": sh["total"]},
-            "position_data": {"net_presence_pct": net_pct, "role": role},
+            "position_data": {"net_presence_pct": net_pct, "role": pos["role"]},
             "overall_score": pos["performance_score"],
         })
 
@@ -296,7 +320,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "ball_coverage_pct": ball_coverage,
             "rallies_count": rallies_count,
             "match_rallies_count": match_rallies_count,
-            "effective_time_s": effective_s,
+            "effective_time_s": round(effective_s),
             "position": position_data,
             "intensity": intensity_data,
             "shots": shots_data,

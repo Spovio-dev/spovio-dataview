@@ -25,12 +25,23 @@ export interface HeatmapCell {
   pct: number;
 }
 
-export interface ShotStatus {
-  rebond_sol: number;
-  retour_direct: number;
-  balle_au_filet: number;
-  directe_vitre: number;
-}
+/**
+ * Status of a shot, decided by the points rule (judge_shot / rally outcomes):
+ * rebond_sol + retour_direct = in play; balle_au_filet, directe_vitre,
+ * dehors and faute_service (missed 1st serve, kind not seen) = faults;
+ * incertain = call resting on a doubtful AI detection.
+ */
+export type ShotStatusKey =
+  | 'rebond_sol'
+  | 'retour_direct'
+  | 'balle_au_filet'
+  | 'directe_vitre'
+  | 'dehors'
+  | 'faute_service'
+  | 'incertain';
+
+/** Share (%) or count of the shots per status; shares sum to 100 */
+export type ShotStatus = Record<ShotStatusKey, number>;
 
 export interface PositionData {
   timeline: TimelinePoint[];
@@ -38,7 +49,12 @@ export interface PositionData {
   dist_to_net_m: number;
   total_shots: number;
   shot_status: ShotStatus;
+  /** valid_pct + fault_pct + uncertain_pct = 100 */
   valid_pct: number;
+  fault_pct: number;
+  uncertain_pct: number;
+  /** Court zone from the distance to the net: "FILET" (<3 m), "MI-COURT" (<6 m), "FOND DE COURT" */
+  role: string;
   performance_score: number;
   highlight: string;
   speed_avg_kmh: number;
@@ -74,15 +90,8 @@ export interface IntensityData {
 }
 
 // ── Shots ───────────────────────────────────────────────────────────────
-export type LandingType =
-  | 'floor_bounce'
-  | 'net_hit'
-  | 'wall_X0'
-  | 'wall_X10'
-  | 'wall_Y0'
-  | 'wall_Y20'
-  | 'player_hit'
-  | string;
+/** Trajectory / target type: the shot's status */
+export type LandingType = ShotStatusKey;
 
 export interface Trajectory {
   startX: number;
@@ -125,9 +134,21 @@ export interface ShotsData {
   hit_aiming: { drive_side_pct: number; backhand_side_pct: number; center_pct: number };
   avg_height_over_net: number;
   speed_by_type: Record<string, number> | null;
+  /** Shots whose fault is sure; equals the points lost on the player's errors */
   fault_count: number;
+  /** Missed 1st serves among the faults (they are not points) */
+  first_serve_faults: number;
+  status_counts: ShotStatus;
+  status_pct: ShotStatus;
+  valid_pct: number;
   fault_pct: number;
-  hit_zone: { net_pct: number; mid_pct: number; back_pct: number };
+  uncertain_pct: number;
+  hit_zone: {
+    net_pct: number;
+    mid_pct: number;
+    back_pct: number;
+    counts: { net: number; mid: number; back: number };
+  };
   ball_height: { avg_max_m: number; high_ball_pct: number; total_analyzed: number };
 }
 
@@ -193,6 +214,8 @@ export interface TeamData {
   formation_off_pct: number;
   distance_timeline: Array<{ time: string; distance: number }>;
   zone_distribution: { optimal_5_7m: number; too_far_7m: number; too_close_5m: number };
+  /** Optimal partner distance band [min, max] in metres */
+  optimal_band_m: [number, number];
   effort_split: Record<string, number>;
   effort_details: {
     frappes: Record<string, number>;
@@ -306,9 +329,9 @@ export interface MatchAnalytics {
   duration_s: number;
   fps: number;
   ball_coverage_pct: number;
-  /** All rallies, warm-up included (physical metrics) */
+  /** All rallies (physical metrics) */
   rallies_count: number;
-  /** Match-phase rallies (point-based metrics) */
+  /** Rallies counted as match points (every detected serve; point-based metrics) */
   match_rallies_count: number;
   effective_time_s: number;
   position: PerPlayer<PositionData>;

@@ -4,20 +4,22 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
     title: 'Heatmap Terrain',
     paragraphs: [
       'Visualisation de votre position sur le terrain pendant le match. Les zones chaudes (rouge/jaune) montrent où vous avez passé le plus de temps.',
-      'Les points colorés représentent vos impacts de balle classés par type : retour direct, rebond au sol, balle au filet, ou directe vitre.',
+      'Les points colorés représentent vos impacts de balle classés par statut : retour direct, rebond au sol, balle au filet, directe vitre, dehors ou non déterminé. Ce sont les mêmes frappes, avec les mêmes couleurs, que dans les trajectoires de l\'onglet Frappes.',
     ],
   },
   statut_frappes: {
     title: 'Statut des Frappes',
     paragraphs: [
-      'Répartition de vos frappes selon leur résultat : retour direct (volée), rebond au sol, balle au filet (faute), ou directe vitre.',
+      'Répartition de vos frappes des points du match (tous les services détectés par l\'IA, dès le début de la vidéo) selon leur résultat, décidé par la même règle que le score : retour direct (volée), rebond au sol, balle au filet ou dans votre camp (faute), directe vitre (faute), dehors (faute).',
+      '« Faute de service » : 1er service raté. L\'app le reconnaît quand le même joueur ressert du même côté moins de 15 s après un rallye où seul son service a été joué (après un point, le serveur change de côté). Ce n\'est pas un point : le 2e service suit.',
+      '« Non déterminé » : la dernière frappe d\'un point dont la détection de l\'IA est douteuse. Elle n\'est comptée ni valide ni faute, comme les points non déterminés de la contribution.',
       'Cherchez à maximiser vos retours directs et rebonds, tout en minimisant les balles au filet.',
     ],
   },
   valides_fautes: {
     title: 'Balles Valides vs Fautes',
     paragraphs: [
-      'Ratio entre vos balles en jeu (qui passent le filet et restent dans le terrain) et vos fautes directes (balles au filet, hors terrain).',
+      'Ratio entre vos balles en jeu (rebond au sol + retour direct) et vos fautes directes (balle au filet, directe vitre, dehors). Vos fautes directes sont exactement les points perdus sur vos fautes dans l\'onglet Contribution.',
       'Un ratio élevé de balles valides montre que vous êtes régulier avec une prise de risque contrôlée.',
     ],
   },
@@ -32,13 +34,13 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
     title: 'Distance Parcourue',
     paragraphs: [
       'Distance totale que vous avez parcourue pendant le match, calculée à partir du tracking de vos positions frame par frame.',
-      'Votre vitesse moyenne est dérivée de cette distance divisée par le temps de jeu effectif.',
+      'Votre vitesse moyenne est la moyenne de votre vitesse sur toute la durée suivie (pauses entre les points comprises), soit environ cette distance divisée par la durée de la vidéo.',
     ],
   },
   vitesse: {
     title: 'Vitesse',
     paragraphs: [
-      'Votre vitesse maximale atteinte pendant le match et votre vitesse moyenne sur l\'ensemble du jeu.',
+      'Votre vitesse maximale atteinte pendant le match (lissée sur 5 images pour écarter les sauts du tracking, comme pour les sprints) et votre vitesse moyenne sur l\'ensemble du jeu.',
       'Vos pics de vitesse correspondent généralement à vos sprints pour rattraper des balles ou monter au filet.',
     ],
   },
@@ -52,7 +54,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   distance_filet: {
     title: 'Distance au Filet',
     paragraphs: [
-      'Votre distance moyenne par rapport au filet. Elle indique votre style de jeu dominant : fond de court, mi-court, ou filet.',
+      'Votre distance moyenne par rapport au filet. Elle indique votre style de jeu dominant : filet (moins de 3 m), mi-court (3 à 6 m) ou fond de court (plus de 6 m).',
       'Si vous êtes souvent proche du filet, vous adoptez un jeu offensif. Si vous restez en fond, vous privilégiez la défense.',
     ],
   },
@@ -66,7 +68,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   repartition_zone: {
     title: 'Répartition par Zone',
     paragraphs: [
-      'Distribution de votre temps passé dans chaque zone : Attaque (proche du filet), Défense (fond de court), Transition (zone intermédiaire).',
+      'Distribution de votre temps passé dans chaque zone selon votre distance au filet, quel que soit le côté du terrain : Attaque (moins de 3 m), Transition (3 à 6 m), Défense (plus de 6 m).',
       'Cette répartition reflète votre style de jeu et votre positionnement tactique.',
     ],
   },
@@ -102,7 +104,8 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   acceleration: {
     title: 'Accélération & Décélération',
     paragraphs: [
-      'Nombre de vos accélérations (augmentation soudaine de vitesse) et décélérations (freinages) détectées pendant le match.',
+      'La courbe montre votre accélération moyenne (au-dessus de 0) et votre décélération moyenne (freinages, en dessous de 0) par tranche de quelques secondes.',
+      'Les pics sont votre plus forte accélération et votre plus fort freinage, moyennés sur 1 s. Les sauts du tracking (position perdue quelques images, joueur « vu » derrière la vitre) sont écartés, d\'où des valeurs réalistes (en général 2 à 6 m/s²).',
       'Un nombre élevé de changements de rythme montre que vous avez un jeu dynamique avec beaucoup de transitions offensives/défensives.',
     ],
   },
@@ -130,14 +133,14 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   repartition_frappes: {
     title: 'Répartition des Frappes',
     paragraphs: [
-      'Distribution de vos frappes selon la zone du terrain d\'où vous les effectuez : fond de court, mi-court, ou au filet.',
+      'Distribution de vos frappes selon votre distance au filet au moment de la frappe : au filet (moins de 3 m), mi-court (3 à 6 m), fond de court (plus de 6 m).',
       'Montre votre positionnement offensif/défensif au moment où vous frappez la balle.',
     ],
   },
   vitesse_frappe: {
     title: 'Vitesse de Frappe',
     paragraphs: [
-      'Votre vitesse moyenne et maximale de sortie de balle après la frappe. Le max (Smash) représente votre frappe la plus puissante.',
+      'Votre vitesse moyenne et maximale de sortie de balle après la frappe. Le max représente votre frappe la plus rapide.',
       'La vitesse de frappe dépend du type de coup : smash > bandeja > volée > lob.',
     ],
   },
@@ -158,8 +161,9 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   analyse_avancee: {
     title: 'Analyse Avancée des Frappes',
     paragraphs: [
-      'Analyse détaillée combinant votre vitesse, direction et zone d\'impact pour chaque frappe.',
-      'Identifiez vos patterns récurrents et les zones de faiblesse dans votre jeu.',
+      'Part de vos frappes en coup droit et en revers, et votre main dominante.',
+      'Qualité de contact (quand elle est mesurée) : part de frappes propres et distance moyenne entre la balle et votre poignet à l\'impact.',
+      'Interceptions partenaire : nombre de fois où vous avez joué une balle juste après votre partenaire (deux frappes de suite de votre équipe).',
     ],
   },
   qualite_contact: {
@@ -258,15 +262,15 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   phases_cotes: {
     title: 'Phases & Côtés',
     paragraphs: [
-      'Répartition des points que vous avez joués côté Deuce (droite) et côté Avantage (gauche).',
+      'Services match : vos points de service (le même total que la carte Services). Côté Deuce (droite) et côté Avantage (gauche) : ces mêmes points selon le côté d\'où vous avez servi, leur somme fait donc le total de vos services.',
       'Identifiez si vous êtes plus performant d\'un côté que de l\'autre.',
     ],
   },
   structure_rallies: {
     title: 'Structure des Rallies',
     paragraphs: [
-      'Analyse de la raison de fin de chaque rally : balle perdue, fin de vidéo, etc.',
-      'Comprendre comment vos points se terminent vous aide à adapter votre tactique de jeu.',
+      'Nombre moyen et maximum d\'échanges (passages du filet) par point, et part des points courts (3 échanges ou moins) et longs (plus de 6).',
+      'Des points longs demandent plus d\'endurance ; des points courts montrent un jeu qui conclut vite (ou des fautes précoces).',
     ],
   },
   metriques_cles: {
@@ -288,7 +292,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
     title: 'Distance Entre Partenaires',
     paragraphs: [
       'Distance moyenne entre vous et votre partenaire au cours du match.',
-      'La zone optimale (entre les seuils) indique un bon positionnement coordonné. Trop proches = vulnérables aux angles, trop loin = espaces au centre.',
+      'La zone optimale (5 à 7 m entre les deux partenaires) indique un bon positionnement coordonné. Trop proches = vulnérables aux angles, trop loin = espaces au centre.',
     ],
   },
   efforts: {

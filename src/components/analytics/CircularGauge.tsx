@@ -17,9 +17,15 @@ export function CircularGauge({ value, label, distribution }: CircularGaugeProps
   };
 
   const color = getColor(value);
-  const circumference = 2 * Math.PI * 70;
+  const radius = 34;
+  const circumference = 2 * Math.PI * radius;
   const clamped = Math.min(100, Math.max(0, value || 0));
   const offset = circumference - (clamped / 100) * circumference;
+  const levels = [
+    { key: 'faible', label: 'Faible', color: '#00F2FE', pct: distribution?.faible ?? 0 },
+    { key: 'moyen', label: 'Moyen', color: '#00D98B', pct: distribution?.moyen ?? 0 },
+    { key: 'eleve', label: 'Élevé', color: '#0066FF', pct: distribution?.eleve ?? 0 },
+  ];
 
   return (
     <motion.div
@@ -35,72 +41,52 @@ export function CircularGauge({ value, label, distribution }: CircularGaugeProps
         </div>
         <InfoPopup {...SECTION_INFO.intensite} />
       </div>
-      <div className="p-6">
-
-      <div className="flex justify-center mb-6">
-        <div className="relative w-48 h-48">
-          <svg className="transform -rotate-90 w-48 h-48">
-            <circle
-              cx="96"
-              cy="96"
-              r="70"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="12"
-              className="text-muted/30"
-            />
+      <div className="p-4 flex items-center gap-4">
+        {/* Compact gauge */}
+        <div className="relative w-24 h-24 shrink-0">
+          <svg className="transform -rotate-90 w-24 h-24" viewBox="0 0 88 88">
+            <circle cx="44" cy="44" r={radius} fill="none" stroke="currentColor" strokeWidth="8" className="text-muted/30" />
             <motion.circle
-              cx="96"
-              cy="96"
-              r="70"
+              cx="44"
+              cy="44"
+              r={radius}
               fill="none"
               stroke={color}
-              strokeWidth="12"
+              strokeWidth="8"
               strokeLinecap="round"
               strokeDasharray={circumference}
               initial={{ strokeDashoffset: circumference }}
               animate={{ strokeDashoffset: offset }}
-              transition={{ duration: 2, ease: 'easeOut' }}
+              transition={{ duration: 1.5, ease: 'easeOut' }}
             />
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
-            <motion.div
-              initial={{ opacity: 0, scale: 0 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ delay: 0.5, duration: 0.5 }}
-              className="text-6xl font-bold"
-              style={{ fontFamily: 'Bebas Neue, sans-serif', color }}
-            >
+            <span className="text-3xl font-bold leading-none" style={{ fontFamily: 'Bebas Neue, sans-serif', color }}>
               {value}
-            </motion.div>
-            <div className="text-sm text-muted-foreground">/ 100</div>
+            </span>
+            <span className="text-[10px] text-muted-foreground">/ 100</span>
           </div>
         </div>
-      </div>
 
-      <div className="grid grid-cols-3 gap-4 text-center text-sm">
-        <div>
-          <div className="flex items-center justify-center gap-2 mb-1">
-            <div className="w-3 h-3 rounded-full bg-[#00F2FE]" />
-            <span className="font-medium">Faible</span>
+        {/* Time spent at each effort level */}
+        <div className="flex-1 min-w-0 space-y-2">
+          <div className="flex h-2.5 w-full rounded-full overflow-hidden bg-muted/40">
+            {levels.map((l) => (
+              <div key={l.key} style={{ width: `${l.pct}%`, backgroundColor: l.color }} />
+            ))}
           </div>
-          <span className="text-muted-foreground">{distribution ? `${distribution.faible}%` : '-'}</span>
-        </div>
-        <div>
-          <div className="flex items-center justify-center gap-2 mb-1">
-            <div className="w-3 h-3 rounded-full bg-[#00D98B]" />
-            <span className="font-medium">Moyen</span>
+          <div className="grid grid-cols-3 gap-2 text-xs">
+            {levels.map((l) => (
+              <div key={l.key} className="flex flex-col">
+                <span className="flex items-center gap-1.5 text-muted-foreground">
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: l.color }} />
+                  {l.label}
+                </span>
+                <span className="font-bold text-sm">{distribution ? `${l.pct}%` : '-'}</span>
+              </div>
+            ))}
           </div>
-          <span className="text-muted-foreground">{distribution ? `${distribution.moyen}%` : '-'}</span>
         </div>
-        <div>
-          <div className="flex items-center justify-center gap-2 mb-1">
-            <div className="w-3 h-3 rounded-full bg-[#0066FF]" />
-            <span className="font-medium">Élevé</span>
-          </div>
-          <span className="text-muted-foreground">{distribution ? `${distribution.eleve}%` : '-'}</span>
-        </div>
-      </div>
       </div>
     </motion.div>
   );

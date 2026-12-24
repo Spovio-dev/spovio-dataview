@@ -19,6 +19,22 @@ INTENSITY_HIGH = 3.5
 # Default player weight for calorie calc
 DEFAULT_WEIGHT_KG = 75
 MET_PADEL = 8.0
+# Court zones by distance to the net (m), the same for every metric and end
+NET_ZONE_M = 3.0  # closer: at the net (attack)
+BACK_ZONE_M = 6.0  # farther: at the back (defence); in between: mid-court
+# A player's max speed is read on a rolling median: one-frame tracking jumps
+# would otherwise give 26+ km/h "sprints" the sprint detection never sees
+SPEED_SMOOTH_FRAMES = 5
+# Ball in play: from the serve to this long after the rally's last hit
+BALL_IN_PLAY_AFTER_HIT_S = 2.0
+# The serve hit is recorded up to a few frames before the rally / serve frame
+SERVE_HIT_LEAD_S = 0.4
+# A 2nd serve follows the missed 1st serve within this delay
+SECOND_SERVE_MAX_GAP_S = 15.0
+# Accelerations: speed median over 0.5 s (tracking bursts of a few frames
+# removed); positions this far outside the court are tracking errors
+ACCEL_SMOOTH_FRAMES = 13
+OFF_COURT_MARGIN_M = 0.5
 # Partner distance optimal band (m)
 PARTNER_DIST_MIN = 5.0
 PARTNER_DIST_MAX = 7.0

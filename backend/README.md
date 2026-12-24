@@ -82,14 +82,16 @@ curl -X POST http://127.0.0.1:5000/api/match/upload \
 - Court 10 m × 20 m, net at y = 10; team A (J1, J2) starts in y < 10, team B (J3, J4) in y > 10.
   Teams change ends during a match, so for point outcomes a hitter's "own half"
   is read from the tracked position at each hit (`EventSeq.set_hitter_halves`).
-  The position timeline reads the distance to the net, so it does not depend
-  on the end either. Other position metrics (attack/defence zones, formation,
-  hit zone, serve + 1) still assume the starting halves.
+  Every zone reads the distance to the net, so it does not depend on the end
+  either: net < 3 m, mid-court 3–6 m, back ≥ 6 m (`NET_ZONE_M`, `BACK_ZONE_M`).
+  The same thresholds serve the attack/defence zones, the player role, the hit
+  zone, the formation, the net approaches and serve + 1.
 - Every point outcome comes from one place (`spovio_metrics/rallies.py`,
   `compute_rally_outcomes`): the last in-rally hit decides it. A ball into the
   net, onto the hitter's own side, directly into the opponents' glass or out
   is a fault (opponents win); otherwise the hitter's team wins.
-  Contribution and match stats therefore always agree.
+  Contribution and match stats therefore always agree. Overlapping rally
+  segments never share a hit, so a point is never counted twice.
 - The AI misses some bounces, glass hits and hits, so `events.judge_shot`
   flags calls that rest on a doubtful detection (`sure` / `doubt`): a bounce
   right at the net or the opponents' glass (still a bounce, not a fault), a
@@ -98,9 +100,29 @@ curl -X POST http://127.0.0.1:5000/api/match/upload \
   Uncertain points count in the score but are credited to no player (winners,
   errors, aces, double faults); `point_confidence` gives their number and
   reasons.
-- Point-based metrics (contribution, serves/returns, match stats) use match
-  rallies only (warm-up excluded); physical metrics (distance, intensity,
-  effective time, fatigue) use every rally.
+- Every serve detected by the AI pipeline opens a match point: its "warm-up"
+  label (`phase` column of the serve CSVs) is not used, as it proved
+  unreliable (matches cut from their first minutes) while serve detection is
+  trusted. Point-based metrics (contribution, serves/returns, match stats)
+  use those rallies; physical metrics (distance, intensity, fatigue) use the
+  whole video.
+- Hit-based metrics (shot counts, shot status, faults, possession, effort)
+  count the shots of the match points, the same shots the score uses. Each
+  shot's status (`shots.shot_calls`) follows the points rule: the last shot of
+  a point gets the call that decided it, earlier shots were in play, a doubtful
+  call is "incertain". A player's faults are therefore exactly the points lost
+  on his errors in the contribution.
+- A missed 1st serve the AI recorded as a rally is not a point
+  (`rallies.split_first_serve_faults`): the rally's only hit is the serve and
+  the same player serves again next, from the same side, within 15 s (after a
+  point the server changes side). Its shot is a sure fault ("faute_service"
+  when the kind of fault was not seen) and the next rally is a 2nd serve.
+- Serve and return counts are built from the rally outcomes, so the serves of
+  the two partners add up to the team's serve points.
+- Effective time is the ball in play: each rally from its serve to 2 s after
+  its last hit. The max speed and the sprint max speed use the same speed,
+  smoothed over 5 frames (tracking spikes removed).
+- Displayed shares use largest-remainder rounding, so they sum to 100.
 
 ## Code layout
 

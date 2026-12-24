@@ -61,7 +61,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
     }));
   }, [player, analyticsData]);
 
-  const { effortYou, effortPartner, effortFrappes, effortDistance, effortSprints, adviceText, coordination, distanceTimeline, avgDistance } = useMemo(() => {
+  const { effortYou, effortPartner, effortFrappes, effortDistance, effortSprints, coordination, distanceTimeline, avgDistance, optimalBand } = useMemo(() => {
     const teamKey = player.team || 'A';
     const realTeam = analyticsData?.team?.[teamKey];
 
@@ -79,10 +79,10 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
         effortFrappes: { you: effortDetails?.frappes?.[playerId] ?? 0, partner: effortDetails?.frappes?.[partnerId] ?? 0 },
         effortDistance: { you: effortDetails?.distance?.[playerId] ?? 0, partner: effortDetails?.distance?.[partnerId] ?? 0 },
         effortSprints: { you: effortDetails?.sprints?.[playerId] ?? 0, partner: effortDetails?.sprints?.[partnerId] ?? 0 },
-        adviceText: realTeam.advice || 'Bonne coordination ! Continuez à maintenir votre formation.',
         coordination: realTeam.coordination || null,
         distanceTimeline: realTeam.distance_timeline || null,
         avgDistance: realTeam.avg_distance_m ?? null,
+        optimalBand: realTeam.optimal_band_m ?? ([5, 7] as [number, number]),
       };
     }
 
@@ -92,10 +92,10 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
       effortFrappes: { you: 0, partner: 0 },
       effortDistance: { you: 0, partner: 0 },
       effortSprints: { you: 0, partner: 0 },
-      adviceText: 'Données non disponibles.',
       coordination: null,
       distanceTimeline: null,
       avgDistance: null,
+      optimalBand: [5, 7] as [number, number],
     };
   }, [player, analyticsData]);
 
@@ -245,14 +245,14 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
                 formatter={(value: number) => [`${value.toFixed(1)}m`, 'Distance']}
               />
               <ReferenceArea
-                y1={3}
-                y2={6}
+                y1={optimalBand[0]}
+                y2={optimalBand[1]}
                 fill="#10B981"
                 fillOpacity={0.1}
                 stroke="#10B981"
                 strokeOpacity={0.3}
                 strokeDasharray="4 4"
-                label={{ value: 'Zone optimale 3-6m', position: 'insideTopLeft', fontSize: 9, fill: '#10B981' }}
+                label={{ value: `Zone optimale ${optimalBand[0]}-${optimalBand[1]}m`, position: 'insideTopLeft', fontSize: 9, fill: '#10B981' }}
               />
               {avgDistance != null && (
                 <ReferenceLine
@@ -344,10 +344,12 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
           </div>
         </div>
 
-        <div className="mt-4 p-3 bg-primary/10 border border-primary/20 rounded-xl flex items-center gap-2 text-foreground">
-          <Sparkles className="w-4 h-4 text-primary shrink-0" />
-          <p className="text-sm font-medium">{Math.abs(effortYou - effortPartner) > 15 ? 'Déséquilibre notable : pensez à alterner les montées au filet.' : adviceText}</p>
-        </div>
+        {Math.abs(effortYou - effortPartner) > 15 && (
+          <div className="mt-4 p-3 bg-primary/10 border border-primary/20 rounded-xl flex items-center gap-2 text-foreground">
+            <Sparkles className="w-4 h-4 text-primary shrink-0" />
+            <p className="text-sm font-medium">Déséquilibre notable : pensez à alterner les montées au filet.</p>
+          </div>
+        )}
         </div>
       </motion.div>
 

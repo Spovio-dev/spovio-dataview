@@ -135,7 +135,8 @@ def compute_enriched(
         for opp in opp_players:
             targeting["targets"][opp] = int((sent & (receivers == opp)).sum())
             targeting["targeted_by"][opp] = int((received & (senders == opp)).sum())
-        total_sent = int(sent.sum())
+        # Share of the balls sent to an opponent: the two shares add up to 100
+        total_sent = sum(targeting["targets"].values())
         if total_sent > 0:
             targeting["targets_pct"] = {
                 k: round(v / total_sent * 100, 1) for k, v in targeting["targets"].items()
@@ -149,21 +150,29 @@ def compute_enriched(
         rally_endings = {str(k): int(v) for k, v in counts.items()}
     result["rally_endings"] = rally_endings
 
-    # ---- 5. Warm-up filter (count match vs warm-up serves) ----
+    # ---- 5. Match serves ----
+    # *rallies* are the match points: match_serves is the player's service
+    # points, the same number as the Service tab total.  The AI's warm-up
+    # label is not used (every detected serve is match play), so
+    # warmup_serves stays 0 (kept for API compatibility).
     warmup = {"warmup_serves": 0, "match_serves": 0}
-    if serves_selected is not None and {"phase", "serve_player"} <= set(serves_selected.columns):
-        srv = serves_selected[_is_player(serves_selected["serve_player"], player)]
-        warmup["warmup_serves"] = int((srv["phase"] == "warm-up").sum())
-        warmup["match_serves"] = int((srv["phase"] != "warm-up").sum())
+    servers = (
+        rallies["server"].map(player_id)
+        if rallies is not None and "server" in rallies.columns else None
+    )
+    if servers is not None:
+        warmup["match_serves"] = int((servers == player).sum())
+    elif serves_selected is not None and "serve_player" in serves_selected.columns:
+        warmup["match_serves"] = int(_is_player(serves_selected["serve_player"], player).sum())
     result["warmup_filter"] = warmup
 
     # ---- 6. Side performance (deuce vs advantage) ----
+    # The player's service points by side: deuce + advantage = match_serves
     side_perf = {"deuce_rallies": 0, "advantage_rallies": 0}
-    if rallies is not None and "side" in rallies.columns:
-        servers = rallies["server"].map(player_id)
-        team_sides = rallies.loc[servers.isin(TEAM_PLAYERS[team]), "side"].value_counts().to_dict()
-        side_perf["deuce_rallies"] = int(team_sides.get("right", 0))
-        side_perf["advantage_rallies"] = int(team_sides.get("left", 0))
+    if servers is not None and "side" in rallies.columns:
+        own_sides = rallies.loc[servers == player, "side"].value_counts().to_dict()
+        side_perf["deuce_rallies"] = int(own_sides.get("right", 0))
+        side_perf["advantage_rallies"] = int(own_sides.get("left", 0))
         rcv_sides = rallies.loc[servers.isin(opp_players), "side"].value_counts().to_dict()
         side_perf["receiving_deuce"] = int(rcv_sides.get("right", 0))
         side_perf["receiving_advantage"] = int(rcv_sides.get("left", 0))

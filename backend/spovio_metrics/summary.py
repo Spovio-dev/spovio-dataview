@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 
 from .common import _opponent, _safe_float
-from .constants import PLAYER_TEAM, TEAM_PLAYERS
+from .constants import BACK_ZONE_M, PLAYER_TEAM, TEAM_PLAYERS
 from .events import EventSeq, FrameIndex
 
 
@@ -36,7 +36,8 @@ def compute_summary(
     # Speed — use ball/shot speed, not player movement speed
     speed = shots.get("speed_max_kmh", 0)
     qual = "Explosif" if speed > 100 else "Puissant" if speed > 60 else "Contrôlé" if speed > 30 else "Modéré"
-    best.append({"label": "Vitesse Max Frappe", "value": f"{speed} km/h",
+    # Rounded like the Shots tab and the best shots
+    best.append({"label": "Vitesse Max Frappe", "value": f"{round(speed)} km/h",
                  "qualifier": qual, "subtitle": "Vitesse maximale de frappe"})
 
     # Volume
@@ -66,30 +67,26 @@ def _coach_tips(pos: dict, intens: dict, shots: dict) -> tuple[list[str], list[s
     improvements = []
 
     # Strengths
-    if pos.get("valid_pct", 0) > 75:
-        strengths.append(
-            f"Bonne régularité en fond de court ({pos['valid_pct']}% de remises réussies)"
-        )
+    if shots.get("valid_pct", 0) > 75:
+        strengths.append(f"Bonne régularité ({shots['valid_pct']}% de balles en jeu)")
     if pos.get("surface_pct", 0) > 65:
         strengths.append("Excellente couverture du terrain")
-    shot_status = pos.get("shot_status", {})
-    if shot_status.get("retour_direct", 0) > 30:
-        strengths.append(
-            "Recherche intelligente du centre (T) pour sécuriser les échanges"
-        )
+    center_pct = shots.get("hit_aiming", {}).get("center_pct", 0)
+    if center_pct > 40:
+        strengths.append(f"Jeu au centre pour sécuriser les échanges ({center_pct}% des frappes)")
     if intens.get("sprints", {}).get("count", 0) > 15:
         strengths.append("Bon engagement physique avec des sprints réguliers")
     if shots.get("speed_max_kmh", 0) > 60:
         strengths.append("Frappes puissantes disponibles en arme")
 
     # Improvements
-    if pos.get("dist_to_net_m", 10) > 7:
+    if pos.get("dist_to_net_m", 10) >= BACK_ZONE_M:
         improvements.append("Oser monter au filet après avoir lobé les adversaires")
     if intens.get("distribution", {}).get("eleve", 0) < 25:
         improvements.append("Augmenter les phases d'intensité élevée")
     if shots.get("bounce_to_hit_avg_s", 0) > 0.7:
         improvements.append("Préparer la raquette plus tôt sur les balles rapides")
-    if pos.get("dist_to_net_m", 5) > 5 and pos.get("zones", {}).get("defense_pct", 0) > 40:
+    if pos.get("zones", {}).get("defense_pct", 0) > 40:
         improvements.append("Laisser la balle taper la vitre arrière pour se donner du temps")
 
     if not strengths:

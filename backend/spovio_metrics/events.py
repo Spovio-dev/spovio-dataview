@@ -12,8 +12,8 @@ from .common import (
     _num_col, _on_own_side, _partner, _team_half, _wall_on_own_side,
 )
 from .constants import (
-    BALL_CAME_BACK_FRAMES, COURT_LENGTH, COURT_WIDTH, NET_MARGIN_M, NET_Y, PLAYER_TEAM,
-    PREDICTED_METHODS, WALL_MARGIN_M,
+    BALL_CAME_BACK_FRAMES, COURT_LENGTH, COURT_WIDTH, FPS, NET_MARGIN_M, NET_Y, PLAYER_TEAM,
+    PREDICTED_METHODS, SERVE_HIT_LEAD_S, WALL_MARGIN_M,
 )
 
 
@@ -315,9 +315,8 @@ def _mark_in_rally(hits: pd.DataFrame, serves_all: pd.DataFrame | None) -> pd.Da
     if serves_all is None or serves_all.empty:
         return hits
 
-    match_serves = serves_all[serves_all["phase"] == "match"].copy()
-    if match_serves.empty:
-        return hits
+    # Every detected serve opens a point (the AI's warm-up label is not used)
+    match_serves = serves_all
 
     serve_frames = sorted(
         match_serves["frame_hit"].dropna().astype(float).astype(int).unique()
@@ -326,10 +325,12 @@ def _mark_in_rally(hits: pd.DataFrame, serves_all: pd.DataFrame | None) -> pd.Da
         return hits
 
     max_frame = int(hits["frame"].max()) if "frame" in hits.columns else 999999
+    # The serve hit is recorded a few frames before the serve frame
+    lead = int(round(SERVE_HIT_LEAD_S * FPS))
     windows = []
     for i, sf in enumerate(serve_frames):
-        ef = serve_frames[i + 1] - 1 if i + 1 < len(serve_frames) else max_frame
-        windows.append((sf, ef))
+        ef = serve_frames[i + 1] - lead - 1 if i + 1 < len(serve_frames) else max_frame
+        windows.append((sf - lead, ef))
 
     for start_f, end_f in windows:
         window = hits[(hits["frame"] >= start_f) & (hits["frame"] <= end_f)]

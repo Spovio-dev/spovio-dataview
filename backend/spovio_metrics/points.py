@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import numpy as np
-import pandas as pd
 
 from .common import _opponent, _partner, _pct, _safe_float
 from .constants import FPS, NET_Y, PLAYER_TEAM, SHOT_ERRORS, TEAM_PLAYERS
@@ -103,13 +102,18 @@ def compute_contribution(outcomes: list[dict], player: str) -> dict:
 
 
 def compute_serve_returns(
-    rallies: pd.DataFrame | None,
     seq: EventSeq,
     outcomes: list[dict],
     second_serves: set[int],
     player: str,
 ) -> dict:
-    """Serve and return metrics for a player (match rallies only)."""
+    """Serve and return metrics for a player, on the match points.
+
+    Built on compute_rally_outcomes like match_stats, so the serve points of
+    the two partners add up to their team's serve points.  Every point starts
+    with a first serve; a 2nd-serve point means the first one was a fault the
+    pipeline did not record as a point.
+    """
     empty = {
         "serve": {
             "total": 0,
@@ -127,29 +131,26 @@ def compute_serve_returns(
             "types": {"flat_pct": 0, "short_lob_pct": 0, "long_lob_pct": 0},
         },
     }
-    if rallies is None or rallies.empty:
+    if not outcomes:
         return empty
 
     team = PLAYER_TEAM[player]
-    by_start = {o["start_frame"]: o for o in outcomes}
 
     # ---- SERVE stats ----
-    served = rallies[rallies["server"].astype(str) == player]
+    served = [o for o in outcomes if o["server"] == player]
     serve_total = len(served)
     serve_speeds: list[float] = []
     serve_winners = 0
     aim_t = aim_body = aim_wall = 0
-    second_serve_count = 0
+    second_serve_count = sum(1 for o in served if o["rally"] in second_serves)
 
-    for _, rally in served.iterrows():
-        sf = _safe_float(rally.get("start_frame"))
-        ef = _safe_float(rally.get("end_frame"))
-        if int(_safe_float(rally.get("rally"), -1)) in second_serves:
-            second_serve_count += 1
-        lo, hi = seq.span(sf, ef)
-        mine = [k for k in range(lo, hi) if seq.event[k] == "player_hit" and seq.player[k] == player]
+    for o in served:
+        # The point's own hits (its serve hit is recorded just before the
+        # rally start, see rallies._rally_spans)
+        mine = [k for k in o["hit_positions"] if seq.player[k] == player]
         if not mine:
             continue
+        _, hi = seq.span(o["start_frame"], o["end_frame"])
 
         serve_pos = mine[0]  # first hit by the server = the serve
         speed = _safe_float(seq.speed_out[serve_pos])
@@ -157,13 +158,7 @@ def compute_serve_returns(
             serve_speeds.append(speed)
 
         # Service winner: the serve is the only shot and the server's team won
-        o = by_start.get(sf)
-        if (
-            o is not None
-            and o["sure"]
-            and o["hitters"] == [player]
-            and o["winning_team"] == team
-        ):
+        if o["sure"] and o["hitters"] == [player] and o["winning_team"] == team:
             serve_winners += 1
 
         # Serve aiming: first floor_bounce after the serve
@@ -184,20 +179,15 @@ def compute_serve_returns(
     serve_max_speed = round(float(np.max(serve_speeds)) * 3.6, 1) if serve_speeds else 0.0
     aim_total = aim_t + aim_body + aim_wall
 
-    # 1st / 2nd serve: a 2nd-serve rally means one unrecorded 1st-serve fault
-    faults_detected = second_serve_count
-    total_attempts = serve_total + faults_detected
-    first_serve_in = serve_total - second_serve_count
-    first_serve_pct = round(first_serve_in / max(total_attempts, 1) * 100, 1)
-
     serve_data = {
         "total": serve_total,
         "avg_speed_kmh": serve_avg_speed,
         "max_speed_kmh": serve_max_speed,
         "winners_pct": _pct(serve_winners, serve_total),
-        "first_serve_pct": first_serve_pct,
+        # First serves in / first serves attempted (one per point served)
+        "first_serve_pct": _pct(serve_total - second_serve_count, serve_total),
         "second_serve_count": second_serve_count,
-        "faults_detected": faults_detected,
+        "faults_detected": second_serve_count,
         "aiming": {
             "t_pct": _pct(aim_t, aim_total),
             "body_pct": _pct(aim_body, aim_total),
@@ -208,16 +198,15 @@ def compute_serve_returns(
     # ---- RETURN stats ----
     # The return is the receiving team's first shot; it counts for the player
     # only when he is the one who returned (not his partner's first ball).
-    opp_served = rallies[rallies["server"].astype(str).isin(TEAM_PLAYERS[_opponent(team)])]
     team_players = TEAM_PLAYERS[team]
     return_total = return_errors = 0
     flat_returns = short_lob = long_lob = 0
 
-    for _, rally in opp_served.iterrows():
-        sf = _safe_float(rally.get("start_frame"))
-        ef = _safe_float(rally.get("end_frame"))
-        lo, hi = seq.span(sf, ef)
-        ours = [k for k in range(lo, hi) if seq.event[k] == "player_hit" and seq.player[k] in team_players]
+    for o in outcomes:
+        if o["serving_team"] != _opponent(team):
+            continue
+        ours = [k for k in o["hit_positions"] if seq.player[k] in team_players]
+        _, hi = seq.span(o["start_frame"], o["end_frame"])
         if not ours or seq.player[ours[0]] != player:
             continue
         ret_pos = ours[0]
@@ -239,7 +228,7 @@ def compute_serve_returns(
         else:
             flat_returns += 1
 
-        ret = judge_shot(seq, ret_pos, team, end_frame=ef + FPS)
+        ret = judge_shot(seq, ret_pos, team, end_frame=o["end_frame"] + FPS)
         if ret.sure and ret.kind in SHOT_ERRORS:
             return_errors += 1
 

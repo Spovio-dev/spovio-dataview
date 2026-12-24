@@ -1,11 +1,12 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Target, Clock, Flame, Zap, Wind, Activity, Sparkles, RotateCw } from 'lucide-react';
+import { Target, Clock, Flame, Zap, Wind, Activity, RotateCw } from 'lucide-react';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
 import { InfoPopup } from '../InfoPopup';
 import { SECTION_INFO } from '../sectionInfo';
 import type { MatchAnalytics, Trajectory } from '@/types/analytics';
+import { statusLabel, trajectoryColor } from '@/lib/shotStatus';
 
 interface TrajectoryItem {
   id: string;
@@ -29,7 +30,6 @@ interface CategoryMeta {
   label: string;
   trajectories: TrajectoryItem[];
   cards: { title: string; value: string; badge: string; badgeBg: string; badgeText: string }[];
-  insight: string;
 }
 
 
@@ -273,14 +273,16 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
   const { dynamicShotData, dynamicCategoryMap, maxSmashStr, avgSpeedStr, bounceToHitAvg, bounceToHitMin, realTopShots, totalShots, hasRealTrajectories, matchDuration } = useMemo(() => {
     const total = realData?.total || player.shots || 0;
 
-    const sData = realData?.hit_zone ? [
-      { name: 'Fond de court', value: Math.round(total * realData.hit_zone.back_pct / 100), color: '#0066FF' },
-      { name: 'Mi-court', value: Math.round(total * realData.hit_zone.mid_pct / 100), color: '#F97316' },
-      { name: 'Au filet', value: Math.round(total * realData.hit_zone.net_pct / 100), color: '#00D98B' },
+    // Real counts per zone (they sum to the total shots)
+    const hz = realData?.hit_zone;
+    const sData = hz ? [
+      { name: 'Fond de court', value: hz.counts?.back ?? Math.round(total * hz.back_pct / 100), color: '#0066FF' },
+      { name: 'Mi-court', value: hz.counts?.mid ?? Math.round(total * hz.mid_pct / 100), color: '#F97316' },
+      { name: 'Au filet', value: hz.counts?.net ?? Math.round(total * hz.net_pct / 100), color: '#00D98B' },
     ] : [];
 
     const map: Record<string, CategoryMeta> = {
-      all: { id: 'all', label: `Toutes les trajectoires (0)`, trajectories: [], cards: [], insight: 'Données non disponibles' },
+      all: { id: 'all', label: `Toutes les trajectoires (0)`, trajectories: [], cards: [] },
     };
 
     const maxSmash = realData?.speed_max_kmh ? Math.round(realData.speed_max_kmh) : 0;
@@ -299,25 +301,6 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
     })) : null;
 
     if (realData?.trajectories?.length) {
-      const faultColor = '#FF4757';
-      const typeColorMap: Record<string, string> = {
-        floor_bounce: '#C8FF00',
-        net_hit: '#FF6B6B',
-        wall_Y0: '#FFD93D',
-        wall_Y20: '#FFD93D',
-        wall_X0: '#FF9FF3',
-        wall_X10: '#FF9FF3',
-        player_hit: '#00FFB2',
-      };
-      const typeLabelMap: Record<string, string> = {
-        floor_bounce: 'Rebond au sol',
-        net_hit: 'Balle au filet',
-        wall_Y0: 'Vitre fond',
-        wall_Y20: 'Vitre fond',
-        wall_X0: 'Vitre latérale',
-        wall_X10: 'Vitre latérale',
-        player_hit: 'Retour direct',
-      };
       const scaleX = (x: number) => 18 + (x / 10.0) * 214;
       const scaleY = (y: number) => 18 + ((20.0 - y) / 20.0) * 440;
 
@@ -329,24 +312,22 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         const ey = flip ? 20 - t.endY : t.endY;
         return {
         id: `real-${i}`,
-        name: (t.is_fault && !t.type?.startsWith('wall_') && t.type !== 'net_hit') ? 'Faute' : (typeLabelMap[t.type] || t.type),
+        name: statusLabel(t.type),
         category: 'all',
         startX: scaleX(sx),
         startY: scaleY(sy),
         endX: scaleX(ex),
         endY: scaleY(ey),
         curveOffset: (Math.sin(i * 1.7) * 15),
-        color: (t.is_fault && !t.type?.startsWith('wall_') && t.type !== 'net_hit') ? faultColor : (typeColorMap[t.type] || '#0066FF'),
+        color: trajectoryColor(t.type),
         speed: `${Math.round(t.speed_kmh)} km/h`,
-        target: (t.is_fault && !t.type?.startsWith('wall_') && t.type !== 'net_hit') ? 'Faute' : (typeLabelMap[t.type] || t.type),
+        target: statusLabel(t.type),
         pct: `${realData.trajectories.length} coups`,
         isDashed: t.is_fault,
         t_s: t.t_s,
       }; });
 
-      const faultCount = realData.trajectories.filter((t) => t.is_fault).length;
-      const validCount = realData.trajectories.length - faultCount;
-      map.all = { id: 'all', label: `Toutes les trajectoires (${realTrajs.length})`, trajectories: realTrajs, cards: [], insight: `${validCount} valides · ${faultCount} fautes` };
+      map.all = { id: 'all', label: `Toutes les trajectoires (${realTrajs.length})`, trajectories: realTrajs, cards: [] };
     }
 
     return {
@@ -582,13 +563,6 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
           </div>
         </div>
 
-        {/* AI Tactical Insight */}
-        <div className="p-3 sm:p-3.5 bg-gradient-to-r from-emerald-500/15 via-teal-500/10 to-cyan-500/15 border border-emerald-500/30 rounded-xl flex items-center gap-2.5 text-foreground shadow-xs">
-          <Sparkles className="w-4 h-4 text-emerald-500 shrink-0 animate-pulse" />
-          <p className="text-xs sm:text-sm font-medium">
-            <span className="font-bold text-emerald-600 dark:text-emerald-400">Analyse IA :</span> {currentCategoryMeta.insight}
-          </p>
-        </div>
         </div>
       </motion.div>
 
@@ -643,7 +617,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
           label="Vitesse"
           value={avgSpeedStr}
           subValue="Moyenne"
-          badge={{ text: maxSmashStr, label: 'Max (Smash)' }}
+          badge={{ text: maxSmashStr, label: 'Max' }}
           color="cyan"
           infoKey="vitesse_frappe"
         />
@@ -716,8 +690,9 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         if (!hasAny) return null;
         return (
           <>
-            {/* Forehand vs Backhand + Power Ratio */}
-            {((fhbh?.forehand_pct ?? 0) > 0 || (power?.avg_ratio ?? 0) > 0) && (
+            {/* Forehand/backhand, power, contact quality and partner interceptions */}
+            {((fhbh?.forehand_pct ?? 0) > 0 || (power?.avg_ratio ?? 0) > 0
+              || (contact?.total_analyzed ?? 0) > 0 || (teamRepeat?.count ?? 0) > 0) && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
                 className="bg-card text-card-foreground border border-border rounded-2xl shadow-sm overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
@@ -728,7 +703,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                   <InfoPopup {...SECTION_INFO.analyse_avancee} />
                 </div>
                 <div className="p-4 sm:p-5 space-y-4">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {(fhbh?.forehand_pct ?? 0) > 0 && (
                     <>
                       <div className="bg-primary/10 rounded-xl p-3 text-center">
@@ -753,30 +728,6 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                       </div>
                     </>
                   )}
-                </div>
-                {fhbh?.hand && (
-                  <div className="flex items-center justify-between bg-muted/30 rounded-xl px-4 py-2.5">
-                    <span className="text-xs font-semibold text-muted-foreground uppercase">Main dominante</span>
-                    <span className="text-sm font-extrabold text-foreground">{fhbh.hand === 'R' ? 'Droitier' : 'Gaucher'}</span>
-                  </div>
-                )}
-                </div>
-              </motion.div>
-            )}
-
-            {/* Contact Quality + Team Repeat */}
-            {((contact?.total_analyzed ?? 0) > 0 || (teamRepeat?.count ?? 0) > 0) && (
-              <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}
-                className="bg-card text-card-foreground border border-border rounded-2xl shadow-sm overflow-hidden">
-                <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600">
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-white" />
-                    <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Qualité de Contact</span>
-                  </div>
-                  <InfoPopup {...SECTION_INFO.qualite_contact} />
-                </div>
-                <div className="p-4 sm:p-5 space-y-4">
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                   {(contact?.total_analyzed ?? 0) > 0 && (
                     <>
                       <div className="bg-cyan-500/10 rounded-xl p-3 text-center">
@@ -796,6 +747,12 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                     </div>
                   )}
                 </div>
+                {fhbh?.hand && (
+                  <div className="flex items-center justify-between bg-muted/30 rounded-xl px-4 py-2.5">
+                    <span className="text-xs font-semibold text-muted-foreground uppercase">Main dominante</span>
+                    <span className="text-sm font-extrabold text-foreground">{fhbh.hand === 'R' ? 'Droitier' : 'Gaucher'}</span>
+                  </div>
+                )}
                 </div>
               </motion.div>
             )}
