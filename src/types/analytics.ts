@@ -69,6 +69,8 @@ export interface PositionData {
 export interface Peak {
   value: number;
   time: string;
+  /** Label of the acceleration_timeline point holding the peak */
+  tick?: string;
 }
 
 export interface IntensityData {

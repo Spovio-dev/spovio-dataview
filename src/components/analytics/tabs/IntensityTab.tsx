@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Zap, Flame, Battery, Clock, BarChart2, Timer, TrendingDown } from 'lucide-react';
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine, ReferenceDot } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { CircularGauge } from '../CircularGauge';
 import { InfoPopup } from '../InfoPopup';
@@ -182,10 +182,18 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
             <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
             <XAxis dataKey="time" style={{ fontSize: '12px' }} />
             <YAxis domain={['auto', 'auto']} style={{ fontSize: '12px' }} />
-            <Tooltip />
+            <Tooltip formatter={(value: number, name: string) => [`${value} m/s²`, name]} labelFormatter={(t) => `Tranche ${t}`} />
             <ReferenceLine y={0} stroke="#666" strokeDasharray="3 3" />
-            <Line type="monotone" dataKey="acc" stroke="#00D98B" strokeWidth={2} name="Accélération" />
-            <Line type="monotone" dataKey="dec" stroke="#0066FF" strokeWidth={2} name="Décélération" />
+            <Line type="monotone" dataKey="acc" stroke="#00D98B" strokeWidth={2} name="Accélération max" />
+            <Line type="monotone" dataKey="dec" stroke="#0066FF" strokeWidth={2} name="Décélération max" />
+            {realData?.peak_accel?.tick && (
+              <ReferenceDot x={realData.peak_accel.tick} y={realData.peak_accel.value} r={5} fill="#00D98B" stroke="#fff"
+                label={{ value: `${realData.peak_accel.value}`, position: 'right', fontSize: 11, fill: '#00D98B' }} />
+            )}
+            {realData?.peak_decel?.tick && (
+              <ReferenceDot x={realData.peak_decel.tick} y={realData.peak_decel.value} r={5} fill="#0066FF" stroke="#fff"
+                label={{ value: `${realData.peak_decel.value}`, position: 'right', fontSize: 11, fill: '#0066FF' }} />
+            )}
           </LineChart>
         </ResponsiveContainer>
         <div className="mt-4 space-y-2 text-sm">

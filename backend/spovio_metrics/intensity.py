@@ -209,41 +209,47 @@ def _acceleration_timeline(pdf: pd.DataFrame) -> tuple[list[dict], dict, dict]:
         pd.Series(accel).rolling(window=25, center=True, min_periods=13).mean().to_numpy()
     )
 
-    # Resample every 5 s
+    if not np.any(np.isfinite(accel_smooth)):
+        return [], dict(empty_peak), dict(empty_peak)
+
+    # One point per slice: the strongest acceleration and the strongest
+    # deceleration of the slice (not their mean), so the peaks below are
+    # points of the chart.  Slices are widened (multiples of 5 s, ~25 points)
+    # rather than skipped, so no slice is dropped.
     max_t = times[-1] if len(times) else 0
-    step = 5.0
+    step = max(5.0, float(np.ceil(max_t / 25.0 / 5.0) * 5.0))
     timeline = []
     t_pairs = times[:-1]
+    peak_acc_idx = int(np.nanargmax(accel_smooth))
+    peak_dec_idx = int(np.nanargmin(accel_smooth))
+    peak_acc_tick = peak_dec_tick = ""
     for t0 in np.arange(0, max_t + step, step):
         mask = (t_pairs >= t0) & (t_pairs < t0 + step)
         if not np.any(mask):
             continue
         chunk = accel_smooth[mask]
-        pos = chunk[chunk > 0]
-        neg = chunk[chunk < 0]
+        if not np.any(np.isfinite(chunk)):
+            continue
+        tick = _fmt_time_tick(t0)
         timeline.append({
-            "time": _fmt_time_tick(t0),
-            "acc": round(float(np.mean(pos)), 2) if len(pos) else 0.0,
-            "dec": round(float(np.mean(neg)), 2) if len(neg) else 0.0,
+            "time": tick,
+            "acc": round(max(float(np.nanmax(chunk)), 0.0), 1),
+            "dec": round(min(float(np.nanmin(chunk)), 0.0), 1),
         })
+        if t0 <= t_pairs[peak_acc_idx] < t0 + step:
+            peak_acc_tick = tick
+        if t0 <= t_pairs[peak_dec_idx] < t0 + step:
+            peak_dec_tick = tick
 
-    if not np.any(np.isfinite(accel_smooth)):
-        return timeline, dict(empty_peak), dict(empty_peak)
-
-    peak_acc_idx = int(np.nanargmax(accel_smooth))
-    peak_dec_idx = int(np.nanargmin(accel_smooth))
     peak_accel = {
         "value": round(float(accel_smooth[peak_acc_idx]), 1),
         "time": _fmt_time(times[peak_acc_idx]),
+        "tick": peak_acc_tick,  # chart point holding the peak
     }
     peak_decel = {
         "value": round(float(accel_smooth[peak_dec_idx]), 1),
         "time": _fmt_time(times[peak_dec_idx]),
+        "tick": peak_dec_tick,
     }
-
-    # Downsample timeline for frontend (max ~20 points)
-    if len(timeline) > 20:
-        step_idx = max(1, len(timeline) // 20)
-        timeline = timeline[::step_idx]
 
     return timeline, peak_accel, peak_decel

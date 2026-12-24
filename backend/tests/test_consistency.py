@@ -185,3 +185,16 @@ def test_missed_first_serve_is_a_fault_not_a_point():
     assert [o["rally"] for o in faults] == [1]
     assert faults[0]["second_serve_rally"] == 2
     assert [o["rally"] for o in points] == [2, 3]
+
+
+@pytest.mark.parametrize("player", PLAYERS)
+def test_acceleration_peaks_are_points_of_the_chart(analytics, player):
+    it = analytics["intensity"][player]
+    timeline = {p["time"]: p for p in it["acceleration_timeline"]}
+    acc, dec = it["peak_accel"], it["peak_decel"]
+    if acc.get("tick"):
+        assert timeline[acc["tick"]]["acc"] == acc["value"]
+        assert acc["value"] == max(p["acc"] for p in timeline.values())
+    if dec.get("tick"):
+        assert timeline[dec["tick"]]["dec"] == dec["value"]
+        assert dec["value"] == min(p["dec"] for p in timeline.values())

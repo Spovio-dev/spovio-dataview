@@ -104,7 +104,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   acceleration: {
     title: 'Accélération & Décélération',
     paragraphs: [
-      'La courbe montre votre accélération moyenne (au-dessus de 0) et votre décélération moyenne (freinages, en dessous de 0) par tranche de quelques secondes.',
+      'La courbe montre, pour chaque tranche de temps, votre plus forte accélération (au-dessus de 0) et votre plus fort freinage (en dessous de 0). Les deux pics du match sont marqués d\'un point sur la courbe.',
       'Les pics sont votre plus forte accélération et votre plus fort freinage, moyennés sur 1 s. Les sauts du tracking (position perdue quelques images, joueur « vu » derrière la vitre) sont écartés, d\'où des valeurs réalistes (en général 2 à 6 m/s²).',
       'Un nombre élevé de changements de rythme montre que vous avez un jeu dynamique avec beaucoup de transitions offensives/défensives.',
     ],
