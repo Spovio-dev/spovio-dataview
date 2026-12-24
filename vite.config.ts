@@ -10,38 +10,11 @@ export default defineConfig(({ mode }) => ({
     host: "::",
     port: 8080,
     allowedHosts: true,
-    headers: {
-      // Required for FFmpeg.wasm to work (SharedArrayBuffer) while allowing cross-origin media
-      'Cross-Origin-Opener-Policy': 'same-origin',
-      'Cross-Origin-Embedder-Policy': 'credentialless',
-    },
     proxy: {
-      // Forward all /api requests to Flask backend on port 5000
-      // Use 127.0.0.1 explicitly to force IPv4 (localhost resolves to ::1 on Windows)
+      // Forward /api to the Flask backend (127.0.0.1: "localhost" resolves to ::1 on Windows)
       '/api': {
-        target: 'http://127.0.0.1:5000',
+        target: process.env.VITE_DEV_API_TARGET || 'http://127.0.0.1:5000',
         changeOrigin: true,
-        secure: false,
-        configure: (proxy) => {
-          proxy.on('proxyRes', (proxyRes) => {
-            // Ensure proxied responses have CORP header for COEP compatibility
-            proxyRes.headers['cross-origin-resource-policy'] = 'cross-origin';
-            proxyRes.headers['access-control-allow-origin'] = '*';
-          });
-        },
-      },
-      // Proxy Bunny CDN streams to bypass CORS/COEP restrictions in development
-      '/bunny-stream': {
-        target: 'https://vz-9b857324-07d.b-cdn.net',
-        changeOrigin: true,
-        secure: false,
-        rewrite: (path) => path.replace(/^\/bunny-stream/, ''),
-        configure: (proxy) => {
-          proxy.on('proxyRes', (proxyRes) => {
-            proxyRes.headers['cross-origin-resource-policy'] = 'cross-origin';
-            proxyRes.headers['access-control-allow-origin'] = '*';
-          });
-        },
       },
     },
   },
@@ -55,7 +28,7 @@ export default defineConfig(({ mode }) => ({
         name: 'Spovio - Smart Sports Video',
         short_name: 'Spovio',
         description: 'Enregistrez, analysez et revivez vos matchs de padel avec Spovio.',
-        start_url: '/',
+        start_url: '/upload',
         scope: '/',
         display: 'standalone',
         display_override: ['standalone', 'window-controls-overlay', 'fullscreen'],
@@ -83,24 +56,10 @@ export default defineConfig(({ mode }) => ({
         ],
         shortcuts: [
           {
-            name: 'Match Analytics',
-            short_name: 'Analytics',
-            description: 'Statistiques et analyses de vos matchs',
-            url: '/analytics',
-            icons: [{ src: '/icons/icon-192x192.png', sizes: '192x192' }],
-          },
-          {
-            name: 'Mes Clips',
-            short_name: 'Clips',
-            description: 'Replays et meilleurs moments',
-            url: '/dashboard/my-clips',
-            icons: [{ src: '/icons/icon-192x192.png', sizes: '192x192' }],
-          },
-          {
-            name: 'Fonctionnalités IA',
-            short_name: 'IA Features',
-            description: 'Découvrez la détection IA de Spovio',
-            url: '/ai-features',
+            name: 'Importer un match',
+            short_name: 'Import',
+            description: 'Importer les CSV d\'un match',
+            url: '/upload',
             icons: [{ src: '/icons/icon-192x192.png', sizes: '192x192' }],
           },
         ],
@@ -114,8 +73,10 @@ export default defineConfig(({ mode }) => ({
         clientsClaim: true,
         cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,jpg,woff2}'],
+        // Large public images the app never displays: served on demand, not precached
+        globIgnores: ['**/demo-players/**', '**/letters/**'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\/.*/, /^\/bunny-stream\/.*/],
+        navigateFallbackDenylist: [/^\/api\/.*/],
         maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
         runtimeCaching: [
           {
@@ -145,19 +106,9 @@ export default defineConfig(({ mode }) => ({
       "@": path.resolve(__dirname, "./src"),
     },
   },
-  optimizeDeps: {
-    exclude: ['@ffmpeg/ffmpeg', '@ffmpeg/util'],
-  },
-  worker: {
-    format: 'es',
-  },
+  // Strip debug logging from production bundles; console.warn/error stay
+  esbuild: mode === 'production' ? { pure: ['console.log', 'console.debug', 'console.info'] } : undefined,
   build: {
     chunkSizeWarningLimit: 1000,
-    minify: 'terser',
-    terserOptions: {
-      compress: {
-        drop_console: true,
-      },
-    },
   },
 }));

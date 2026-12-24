@@ -1,5 +1,5 @@
 # Étape 1 : Construction
-FROM node:20-alpine as build
+FROM node:20-alpine AS build
 
 WORKDIR /app
 
@@ -10,7 +10,7 @@ RUN npm ci
 # Copier le code source
 COPY . .
 
-# Définir l'URL de l'API passée par Railway
+# URL de l'API (optionnelle) : par défaut "/api", proxifié par nginx.conf vers le backend
 ARG VITE_API_URL
 ENV VITE_API_URL=$VITE_API_URL
 

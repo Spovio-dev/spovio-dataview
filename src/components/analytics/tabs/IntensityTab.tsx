@@ -4,11 +4,17 @@ import { Zap, Flame, Battery, Clock, BarChart2, Timer, TrendingDown } from 'luci
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { CircularGauge } from '../CircularGauge';
-import { InfoPopup, SECTION_INFO } from '../InfoPopup';
+import { InfoPopup } from '../InfoPopup';
+import { SECTION_INFO } from '../sectionInfo';
+import type { MatchAnalytics } from '@/types/analytics';
 
 interface IntensityTabProps {
   player: AnalyticsPlayer;
-  analyticsData?: any;
+  analyticsData?: MatchAnalytics;
+}
+
+function peakText(peak: { value: number; time: string } | undefined): string {
+  return peak && peak.time ? `${peak.value} m/s² à ${peak.time}` : '-';
 }
 
 export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
@@ -17,62 +23,34 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
 
   const intensityScore = realData?.score ?? player.performanceScore;
 
-  const { sprintCount, sprintDistance, sprintMaxSpeed, dynamicAcceleration, shortSprints, longSprints, shortPct, longPct, playerLoad, calories, effectiveMin, totalMin, recoveryHours, peakAccelText, peakDecelText } = useMemo(() => {
-    if (realData) {
-      const sp = realData.sprints || {};
-      const sd = realData.sprint_distribution || {};
-      const count = sp.count || 0;
-      const sPct = sd.short_0_1s || 78;
-      const lPct = sd.long_1_3s || (100 - sPct);
-      const shortS = Math.round(count * sPct / 100);
-      const longS = Math.max(0, count - shortS);
+  const { sprintCount, sprintDistance, sprintMaxSpeed, dynamicAcceleration, sprintBuckets, playerLoad, calories, effectiveMin, totalMin, recoveryHours, peakAccelText, peakDecelText } = useMemo(() => {
+    const count = realData?.sprints?.count ?? 0;
+    const sd = realData?.sprint_distribution;
+    const pcts = [sd?.short_0_1s ?? 0, sd?.long_1_3s ?? 0, sd?.over_3s ?? 0];
+    // Bucket counts from the percentages; the largest bucket absorbs rounding
+    const counts = pcts.map((pct) => Math.round((count * pct) / 100));
+    const drift = count - counts.reduce((a, b) => a + b, 0);
+    const largest = pcts.reduce((best, pct, i) => (pct > pcts[best] ? i : best), 0);
+    counts[largest] = Math.max(0, counts[largest] + drift);
+    const labels = ['0-1s', '1-3s', '> 3s'];
+    const colors = ['bg-cyan-500', 'bg-primary', 'bg-indigo-600'];
 
-      const accTimeline = (realData.acceleration_timeline || []).map((pt: any) => ({
-        time: pt.time,
-        acc: pt.acc ?? 0,
-        dec: pt.dec ?? 0,
-      }));
-
-      const pa = realData.peak_accel || {};
-      const pd = realData.peak_decel || {};
-
-      return {
-        sprintCount: count,
-        sprintDistance: sp.distance_m || 0,
-        sprintMaxSpeed: sp.max_speed_kmh || player.maxSpeed,
-        dynamicAcceleration: accTimeline.length > 0 ? accTimeline : [{ time: "0'", acc: 0, dec: 0 }],
-        shortSprints: shortS,
-        longSprints: longS,
-        shortPct: sPct,
-        longPct: lPct,
-        playerLoad: realData.player_load ?? ((player.distance || 2.4) * 98.5),
-        calories: realData.calories_kcal ?? Math.round((player.distance || 2.4) * 215),
-        effectiveMin: realData.effective_time_min ?? Math.round((player.distance || 2.4) * 18),
-        totalMin: realData.total_time_min ?? 85,
-        recoveryHours: realData.recovery_hours ?? '36-48',
-        peakAccelText: `${pa.value ?? 3.8} m/s² à ${pa.time ?? "34'12\""}`,
-        peakDecelText: `${pd.value ?? -3.2} m/s² à ${pd.time ?? "58'34\""}`,
-      };
-    }
-
+    const timeline = realData?.acceleration_timeline ?? [];
     return {
-      sprintCount: 0,
-      sprintDistance: 0,
-      sprintMaxSpeed: player.maxSpeed,
-      dynamicAcceleration: [{ time: "0'", acc: 0, dec: 0 }],
-      shortSprints: 0,
-      longSprints: 0,
-      shortPct: 0,
-      longPct: 0,
-      playerLoad: 0,
-      calories: 0,
-      effectiveMin: 0,
-      totalMin: 0,
-      recoveryHours: '-',
-      peakAccelText: '-',
-      peakDecelText: '-',
+      sprintCount: count,
+      sprintDistance: realData?.sprints?.distance_m ?? 0,
+      sprintMaxSpeed: realData?.sprints?.max_speed_kmh ?? player.maxSpeed,
+      dynamicAcceleration: timeline.length > 0 ? timeline : [{ time: "0'", acc: 0, dec: 0 }],
+      sprintBuckets: labels.map((label, i) => ({ label, pct: pcts[i], count: counts[i], color: colors[i] })),
+      playerLoad: realData?.player_load ?? 0,
+      calories: realData?.calories_kcal ?? 0,
+      effectiveMin: realData?.effective_time_min ?? 0,
+      totalMin: realData?.total_time_min ?? 0,
+      recoveryHours: realData?.recovery_hours ?? '-',
+      peakAccelText: peakText(realData?.peak_accel),
+      peakDecelText: peakText(realData?.peak_decel),
     };
-  }, [player, realData]);
+  }, [player.maxSpeed, realData]);
 
   return (
     <div className="space-y-6">
@@ -121,34 +99,22 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
             <BarChart2 className="w-4 h-4 text-primary" />
             <span>Distribution durée sprints :</span>
           </div>
-          <div className="flex items-center justify-between">
-            <span className="text-sm">0-1s ({shortSprints} sprints)</span>
-            <div className="flex items-center gap-2">
-              <div className="w-32 h-2 bg-muted rounded-full overflow-hidden">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${shortPct}%` }}
-                  transition={{ duration: 1, delay: 0.3 }}
-                  className="h-full bg-cyan-500 rounded-full"
-                />
+          {sprintBuckets.map((b, i) => (
+            <div key={b.label} className="flex items-center justify-between">
+              <span className="text-sm">{b.label} ({b.count} sprints)</span>
+              <div className="flex items-center gap-2">
+                <div className="w-32 h-2 bg-muted rounded-full overflow-hidden">
+                  <motion.div
+                    initial={{ width: 0 }}
+                    animate={{ width: `${b.pct}%` }}
+                    transition={{ duration: 1, delay: 0.3 + i * 0.1 }}
+                    className={`h-full ${b.color} rounded-full`}
+                  />
+                </div>
+                <span className="text-sm font-bold min-w-[35px]">{b.pct}%</span>
               </div>
-              <span className="text-sm font-bold min-w-[35px]">{shortPct}%</span>
             </div>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-sm">1-3s ({longSprints} sprints)</span>
-            <div className="flex items-center gap-2">
-              <div className="w-32 h-2 bg-muted rounded-full overflow-hidden">
-                <motion.div
-                  initial={{ width: 0 }}
-                  animate={{ width: `${longPct}%` }}
-                  transition={{ duration: 1, delay: 0.4 }}
-                  className="h-full bg-primary rounded-full"
-                />
-              </div>
-              <span className="text-sm font-bold min-w-[35px]">{longPct}%</span>
-            </div>
-          </div>
+          ))}
         </div>
         </div>
       </motion.div>
@@ -190,7 +156,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
         <div className="mt-4 p-3 bg-primary/10 border border-primary/20 rounded-xl flex items-center gap-2 text-foreground">
           <Clock className="w-4 h-4 text-primary shrink-0" />
           <p className="text-sm">
-            <span className="font-semibold">Récupération recommandée : {recoveryHours}h</span>
+            <span className="font-semibold">Récupération recommandée : {recoveryHours === '-' ? '-' : `${recoveryHours}h`}</span>
           </p>
         </div>
         </div>
@@ -215,7 +181,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
           <LineChart data={dynamicAcceleration}>
             <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
             <XAxis dataKey="time" style={{ fontSize: '12px' }} />
-            <YAxis domain={[-4, 4]} style={{ fontSize: '12px' }} />
+            <YAxis domain={['auto', 'auto']} style={{ fontSize: '12px' }} />
             <Tooltip />
             <ReferenceLine y={0} stroke="#666" strokeDasharray="3 3" />
             <Line type="monotone" dataKey="acc" stroke="#00D98B" strokeWidth={2} name="Accélération" />

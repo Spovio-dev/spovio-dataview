@@ -1,17 +1,19 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Users, Ruler, BarChart2, Sparkles, User, ArrowLeftRight, ArrowUpDown, Target, Trophy, Swords, Shield } from 'lucide-react';
+import { Users, Ruler, BarChart2, Sparkles, User, ArrowLeftRight, ArrowUpDown, Target } from 'lucide-react';
 import { EmptyState } from '../EmptyState';
-import { InfoPopup, SECTION_INFO } from '../InfoPopup';
+import { InfoPopup } from '../InfoPopup';
+import { SECTION_INFO } from '../sectionInfo';
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Legend, Tooltip, LineChart, Line, XAxis, YAxis, CartesianGrid, ReferenceArea, ReferenceLine } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
+import type { MatchAnalytics, RadarData } from '@/types/analytics';
 
 interface TeamTabProps {
   player: AnalyticsPlayer;
-  analyticsData?: any;
+  analyticsData?: MatchAnalytics;
 }
 
-const RADAR_LABELS: Record<string, string> = {
+const RADAR_LABELS: Record<keyof RadarData, string> = {
   service_control: 'Contrôle du service',
   attack_power: 'Puissance en attaque',
   aggressiveness: 'Agressivité des coups',
@@ -20,7 +22,7 @@ const RADAR_LABELS: Record<string, string> = {
   service_speed: 'Vitesse de service',
 };
 
-const RADAR_KEYS = Object.keys(RADAR_LABELS);
+const RADAR_KEYS = Object.keys(RADAR_LABELS) as (keyof RadarData)[];
 
 export function TeamTab({ player, analyticsData }: TeamTabProps) {
   const radarData = useMemo(() => {
@@ -37,13 +39,14 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
     if (!playerRadar) return null;
 
     const allPlayers = ['J1', 'J2', 'J3', 'J4'];
-    const avg: Record<string, number> = {};
+    const avg: Partial<Record<keyof RadarData, number>> = {};
     for (const key of RADAR_KEYS) {
       let sum = 0;
       let count = 0;
       for (const p of allPlayers) {
-        if (radarAll[p]?.[key] != null) {
-          sum += radarAll[p][key];
+        const value = radarAll[p]?.[key];
+        if (value != null) {
+          sum += value;
           count++;
         }
       }
@@ -54,7 +57,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
       metric: RADAR_LABELS[key],
       player: playerRadar[key] ?? 0,
       partner: partnerRadar?.[key] ?? 0,
-      average: avg[key],
+      average: avg[key] ?? 0,
     }));
   }, [player, analyticsData]);
 
@@ -67,15 +70,15 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
       const teamPlayers = teamKey === 'A' ? ['J1', 'J2'] : ['J3', 'J4'];
       const partnerId = teamPlayers.find(p => p !== playerId) || teamPlayers[1];
 
-      const effortSplit = realTeam.effort_split || {};
-      const effortDetails = realTeam.effort_details || {};
+      const effortSplit = realTeam.effort_split ?? {};
+      const effortDetails = realTeam.effort_details;
 
       return {
-        effortYou: effortSplit[playerId] ?? 50,
-        effortPartner: effortSplit[partnerId] ?? 50,
-        effortFrappes: { you: effortDetails.frappes?.[playerId] ?? 50, partner: effortDetails.frappes?.[partnerId] ?? 50 },
-        effortDistance: { you: effortDetails.distance?.[playerId] ?? 50, partner: effortDetails.distance?.[partnerId] ?? 50 },
-        effortSprints: { you: effortDetails.sprints?.[playerId] ?? 50, partner: effortDetails.sprints?.[partnerId] ?? 50 },
+        effortYou: effortSplit[playerId] ?? 0,
+        effortPartner: effortSplit[partnerId] ?? 0,
+        effortFrappes: { you: effortDetails?.frappes?.[playerId] ?? 0, partner: effortDetails?.frappes?.[partnerId] ?? 0 },
+        effortDistance: { you: effortDetails?.distance?.[playerId] ?? 0, partner: effortDetails?.distance?.[partnerId] ?? 0 },
+        effortSprints: { you: effortDetails?.sprints?.[playerId] ?? 0, partner: effortDetails?.sprints?.[partnerId] ?? 0 },
         adviceText: realTeam.advice || 'Bonne coordination ! Continuez à maintenir votre formation.',
         coordination: realTeam.coordination || null,
         distanceTimeline: realTeam.distance_timeline || null,
@@ -195,103 +198,6 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
         )}
         </div>
       </motion.div>
-
-      {/* Grand Slam Style Match Stats */}
-      {(() => {
-        const ms = analyticsData?.match_stats;
-        const teamKey = player.team || 'A';
-        const oppKey = teamKey === 'A' ? 'B' : 'A';
-        const us = ms?.[teamKey];
-        const them = ms?.[oppKey];
-        if (!us || !them) return null;
-
-        const StatRow = ({ label, left, right, leftSub, rightSub, highlight }: {
-          label: string; left: string | number; right: string | number;
-          leftSub?: string; rightSub?: string; highlight?: boolean;
-        }) => (
-          <div className={`flex items-center justify-between py-2.5 px-3 ${highlight ? 'bg-primary/5' : ''} border-b border-border/40 last:border-b-0`}>
-            <div className="text-right min-w-[70px]">
-              <span className="text-sm font-bold text-foreground">{left}</span>
-              {leftSub && <span className="text-[10px] text-muted-foreground block font-mono">{leftSub}</span>}
-            </div>
-            <div className="flex-1 text-center">
-              <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wide">{label}</span>
-            </div>
-            <div className="text-left min-w-[70px]">
-              <span className="text-sm font-bold text-foreground">{right}</span>
-              {rightSub && <span className="text-[10px] text-muted-foreground block font-mono">{rightSub}</span>}
-            </div>
-          </div>
-        );
-
-        const SectionHeader = ({ icon: Icon, label, color }: { icon: any; label: string; color: string }) => (
-          <div className={`flex items-center justify-center gap-2 py-2 bg-gradient-to-r ${color} rounded-t-xl`}>
-            <Icon className="w-4 h-4 text-white" />
-            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>{label}</span>
-          </div>
-        );
-
-        return (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden"
-          >
-            {/* Header with team names */}
-            <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-primary/10 via-transparent to-cyan-500/10 border-b border-border">
-              <div className="text-center">
-                <span className="text-xs font-bold uppercase tracking-wide text-primary" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-                  Équipe {teamKey}
-                </span>
-                <span className="text-[10px] text-muted-foreground block">Vous</span>
-              </div>
-              <div className="text-center flex items-center gap-1.5">
-                <div>
-                  <Trophy className="w-5 h-5 text-amber-500 mx-auto mb-0.5" />
-                  <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-                    Stats du Match
-                  </span>
-                </div>
-                <InfoPopup {...SECTION_INFO.stats_match} variant="inline" />
-              </div>
-              <div className="text-center">
-                <span className="text-xs font-bold uppercase tracking-wide text-cyan-500" style={{ fontFamily: 'Montserrat, sans-serif' }}>
-                  Équipe {oppKey}
-                </span>
-                <span className="text-[10px] text-muted-foreground block">Adversaires</span>
-              </div>
-            </div>
-
-            {/* MATCH section */}
-            <SectionHeader icon={Swords} label="Match" color="from-primary to-blue-600" />
-            <div>
-              <StatRow label="Total Points Won" left={`${us.points_won_pct}%`} right={`${them.points_won_pct}%`} leftSub={`${us.points_won}/${us.points_total}`} rightSub={`${them.points_won}/${them.points_total}`} highlight />
-              <StatRow label="Serve Points Won" left={`${us.serve_won_pct}%`} right={`${them.serve_won_pct}%`} leftSub={`${us.serve_won}/${us.serve_total}`} rightSub={`${them.serve_won}/${them.serve_total}`} />
-              <StatRow label="Return Points Won" left={`${us.return_won_pct}%`} right={`${them.return_won_pct}%`} leftSub={`${us.return_won}/${us.return_total}`} rightSub={`${them.return_won}/${them.return_total}`} />
-              <StatRow label="Longest Streak" left={us.longest_streak} right={them.longest_streak} />
-            </div>
-
-            {/* SERVICE section */}
-            <SectionHeader icon={Target} label="Service" color="from-emerald-500 to-teal-600" />
-            <div>
-              <StatRow label="Aces" left={us.aces} right={them.aces} />
-              <StatRow label="Double Faults" left={us.double_faults} right={them.double_faults} />
-              <StatRow label="1st Serve Pts Won" left={`${us.first_serve_won_pct}%`} right={`${them.first_serve_won_pct}%`} leftSub={`${us.first_serve_won}/${us.first_serve_total}`} rightSub={`${them.first_serve_won}/${them.first_serve_total}`} highlight />
-              <StatRow label="2nd Serve Pts Won" left={`${us.second_serve_won_pct}%`} right={`${them.second_serve_won_pct}%`} leftSub={`${us.second_serve_won}/${us.second_serve_total}`} rightSub={`${them.second_serve_won}/${them.second_serve_total}`} />
-              <StatRow label="Service Games" left={us.service_games} right={them.service_games} />
-            </div>
-
-            {/* RETURN section */}
-            <SectionHeader icon={Shield} label="Return" color="from-amber-500 to-orange-600" />
-            <div>
-              <StatRow label="1st Return Pts Won" left={`${us.first_return_won_pct}%`} right={`${them.first_return_won_pct}%`} leftSub={`${us.first_return_won}/${us.first_return_total}`} rightSub={`${them.first_return_won}/${them.first_return_total}`} highlight />
-              <StatRow label="2nd Return Pts Won" left={`${us.second_return_won_pct}%`} right={`${them.second_return_won_pct}%`} leftSub={`${us.second_return_won}/${us.second_return_total}`} rightSub={`${them.second_return_won}/${them.second_return_total}`} />
-              <StatRow label="Return Games" left={us.return_games} right={them.return_games} />
-            </div>
-          </motion.div>
-        );
-      })()}
 
       {/* Distance Between Partners */}
       {distanceTimeline && distanceTimeline.length > 0 && (

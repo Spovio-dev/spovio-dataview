@@ -23,13 +23,13 @@ const App = () => (
     <TooltipProvider>
       <Toaster />
       <Sonner />
-      <BrowserRouter>
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <ErrorBoundary>
           <Suspense fallback={<PageLoader />}>
             <Routes>
               <Route path="/" element={<Navigate to="/upload" replace />} />
               <Route path="/upload" element={<CsvUpload />} />
-              <Route path="/analytics" element={<MatchAnalytics />} />
+              <Route path="/analytics" element={<Navigate to="/upload" replace />} />
               <Route path="/analytics/:matchId" element={<MatchAnalytics />} />
               <Route path="*" element={<NotFound />} />
             </Routes>

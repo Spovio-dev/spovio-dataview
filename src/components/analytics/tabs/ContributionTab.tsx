@@ -1,63 +1,48 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { TrendingUp, TrendingDown, Target, Shield, Zap, AlertTriangle } from 'lucide-react';
+import { TrendingUp, TrendingDown, Target, Zap, AlertTriangle } from 'lucide-react';
 import { ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid, Cell } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
-import { InfoPopup, SECTION_INFO } from '../InfoPopup';
+import { InfoPopup } from '../InfoPopup';
+import { SECTION_INFO } from '../sectionInfo';
+import { UncertainPointsNote } from '../UncertainPointsNote';
+import type { MatchAnalytics } from '@/types/analytics';
+
+interface BarDatum { name: string; value: number; color: string }
+
+function withUncertain(bars: BarDatum[], uncertainPct?: number): BarDatum[] {
+  return uncertainPct ? [...bars, { name: 'Non déterminés', value: uncertainPct, color: '#94A3B8' }] : bars;
+}
 
 interface ContributionTabProps {
   player: AnalyticsPlayer;
-  analyticsData?: any;
+  analyticsData?: MatchAnalytics;
 }
 
 export function ContributionTab({ player, analyticsData }: ContributionTabProps) {
   const playerId = player.playerId || `J${player.id}`;
   const data = analyticsData?.contribution?.[playerId];
 
-  const { positive, negative, howWin, howLose, ralliesPlayed } = useMemo(() => {
-    if (data) {
-      const win = data.how_you_win || {};
-      const lose = data.how_you_lose || {};
-      return {
-        positive: data.positive_pct ?? 0,
-        negative: data.negative_pct ?? 0,
-        howWin: {
-          winners: win.winners_pct ?? 0,
-          opponentErrors: win.opponent_errors_pct ?? 0,
-        },
-        howLose: {
-          netErrors: lose.net_errors_pct ?? 0,
-          wallErrors: lose.wall_errors_pct ?? 0,
-          opponentWinners: lose.opponent_winners_pct ?? 0,
-        },
-        ralliesPlayed: data.points_played ?? 0,
-      };
-    }
-    return {
-      positive: 0,
-      negative: 0,
-      howWin: { winners: 0, opponentErrors: 0 },
-      howLose: { netErrors: 0, wallErrors: 0, opponentWinners: 0 },
-      ralliesPlayed: 0,
-    };
-  }, [data]);
+  const positive = data?.positive_pct ?? 0;
+  const negative = data?.negative_pct ?? 0;
+  const pointsPlayed = data?.points_played ?? 0;
+  const pointsWon = data?.points_won ?? 0;
+  const pointsLost = data?.points_lost ?? 0;
 
-  const contributionData = [
-    { name: 'Positive', value: positive, color: '#10B981' },
-    { name: 'Négative', value: negative, color: '#EF4444' },
-  ];
+  // Points resting on a doubtful AI detection are credited to nobody
+  const howWinData = useMemo(() => withUncertain([
+    { name: 'Vos winners', value: data?.how_you_win.winners_pct ?? 0, color: '#10B981' },
+    { name: 'Winners partenaire', value: data?.how_you_win.partner_winners_pct ?? 0, color: '#34D399' },
+    { name: 'Fautes adverses', value: data?.how_you_win.opponent_errors_pct ?? 0, color: '#06B6D4' },
+  ], data?.how_you_win.uncertain_pct), [data]);
 
-  const howWinData = [
-    { name: 'Winners', value: howWin.winners, color: '#10B981' },
-    { name: 'Err. Adversaire', value: howWin.opponentErrors, color: '#06B6D4' },
-  ];
-
-  const howLoseData = [
-    { name: 'Err. Filet', value: howLose.netErrors, color: '#EF4444' },
-    { name: 'Err. Mur (Out)', value: howLose.wallErrors, color: '#F97316' },
-    { name: 'Winners Adv.', value: howLose.opponentWinners, color: '#8B5CF6' },
-  ];
+  const howLoseData = useMemo(() => withUncertain([
+    { name: 'Vos fautes filet', value: data?.how_you_lose.net_errors_pct ?? 0, color: '#EF4444' },
+    { name: 'Vos fautes vitre/out', value: data?.how_you_lose.wall_errors_pct ?? 0, color: '#F97316' },
+    { name: 'Fautes partenaire', value: data?.how_you_lose.partner_errors_pct ?? 0, color: '#F59E0B' },
+    { name: 'Winners adverses', value: data?.how_you_lose.opponent_winners_pct ?? 0, color: '#8B5CF6' },
+  ], data?.how_you_lose.uncertain_pct), [data]);
 
   return (
     <div className="space-y-6">
@@ -67,8 +52,8 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
           icon={<TrendingUp className="w-4 h-4 text-emerald-500" />}
           label="Contribution Positive"
           value={`${positive}%`}
-          subValue="Points gagnés grâce au joueur"
-          badge={{ text: `${ralliesPlayed} rallies`, trend: 'check' }}
+          subValue="Points du match gagnés sur votre balle"
+          badge={{ text: `${pointsPlayed} points`, trend: 'check' }}
           color="emerald"
           infoKey="contribution_positive"
         />
@@ -76,11 +61,16 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
           icon={<TrendingDown className="w-4 h-4 text-rose-500" />}
           label="Contribution Négative"
           value={`${negative}%`}
-          subValue="Points perdus par le joueur"
+          subValue="Points du match perdus sur vos fautes"
           color="purple"
           infoKey="contribution_negative"
         />
       </div>
+
+      <UncertainPointsNote
+        confidence={analyticsData?.point_confidence}
+        excludedFrom="vos winners ni vos fautes"
+      />
 
 
       {/* How You Win */}
@@ -93,17 +83,17 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
         <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600">
           <div className="flex items-center gap-2">
             <Target className="w-4 h-4 text-white" />
-            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Comment Vous Gagnez Les Points</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Comment Vous Gagnez Les Points ({pointsWon})</span>
           </div>
           <InfoPopup {...SECTION_INFO.comment_gagner} />
         </div>
         <div className="p-6">
-        <div className="h-40">
+        <div className="h-44">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={howWinData} layout="vertical" barSize={24}>
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.3} />
               <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} unit="%" />
-              <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
+              <YAxis type="category" dataKey="name" width={130} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
               <Tooltip
                 contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '12px', fontSize: '12px' }}
                 formatter={(val: number) => [`${val}%`, '']}
@@ -129,17 +119,17 @@ export function ContributionTab({ player, analyticsData }: ContributionTabProps)
         <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-white" />
-            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Comment Vous Perdez Les Points</span>
+            <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Comment Vous Perdez Les Points ({pointsLost})</span>
           </div>
           <InfoPopup {...SECTION_INFO.comment_perdre} />
         </div>
         <div className="p-6">
-        <div className="h-44">
+        <div className={howLoseData.length > 4 ? 'h-52' : 'h-44'}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={howLoseData} layout="vertical" barSize={24}>
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" opacity={0.3} />
               <XAxis type="number" domain={[0, 100]} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} unit="%" />
-              <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
+              <YAxis type="category" dataKey="name" width={130} tick={{ fontSize: 11, fill: 'hsl(var(--muted-foreground))' }} />
               <Tooltip
                 contentStyle={{ background: 'hsl(var(--card))', border: '1px solid hsl(var(--border))', borderRadius: '12px', fontSize: '12px' }}
                 formatter={(val: number) => [`${val}%`, '']}

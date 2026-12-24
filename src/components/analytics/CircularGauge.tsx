@@ -1,6 +1,7 @@
 import { motion } from 'framer-motion';
 import { Gauge } from 'lucide-react';
-import { InfoPopup, SECTION_INFO } from './InfoPopup';
+import { InfoPopup } from './InfoPopup';
+import { SECTION_INFO } from './sectionInfo';
 
 interface CircularGaugeProps {
   value: number;
@@ -17,7 +18,8 @@ export function CircularGauge({ value, label, distribution }: CircularGaugeProps
 
   const color = getColor(value);
   const circumference = 2 * Math.PI * 70;
-  const offset = circumference - (value / 100) * circumference;
+  const clamped = Math.min(100, Math.max(0, value || 0));
+  const offset = circumference - (clamped / 100) * circumference;
 
   return (
     <motion.div
@@ -82,21 +84,21 @@ export function CircularGauge({ value, label, distribution }: CircularGaugeProps
             <div className="w-3 h-3 rounded-full bg-[#00F2FE]" />
             <span className="font-medium">Faible</span>
           </div>
-          <span className="text-muted-foreground">{distribution?.faible ?? 45}%</span>
+          <span className="text-muted-foreground">{distribution ? `${distribution.faible}%` : '-'}</span>
         </div>
         <div>
           <div className="flex items-center justify-center gap-2 mb-1">
             <div className="w-3 h-3 rounded-full bg-[#00D98B]" />
             <span className="font-medium">Moyen</span>
           </div>
-          <span className="text-muted-foreground">{distribution?.moyen ?? 35}%</span>
+          <span className="text-muted-foreground">{distribution ? `${distribution.moyen}%` : '-'}</span>
         </div>
         <div>
           <div className="flex items-center justify-center gap-2 mb-1">
             <div className="w-3 h-3 rounded-full bg-[#0066FF]" />
             <span className="font-medium">Élevé</span>
           </div>
-          <span className="text-muted-foreground">{distribution?.eleve ?? 20}%</span>
+          <span className="text-muted-foreground">{distribution ? `${distribution.eleve}%` : '-'}</span>
         </div>
       </div>
       </div>

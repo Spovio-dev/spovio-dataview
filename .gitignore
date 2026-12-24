@@ -10,7 +10,9 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+dev-dist
 *.local
+*.zip
 
 # Editor directories and files
 .vscode/*
@@ -26,9 +28,16 @@ dist-ssr
 # Environment files
 .env
 .env.*
+!.env.example
 
 # CSV data (uploaded match files)
 backend/data/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
 
 # Claude Code
 .claude/

@@ -1,141 +1,116 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Upload, FileSpreadsheet, CheckCircle2, AlertCircle, Loader2, Trash2, ArrowRight, History, BarChart3, FolderOpen, RefreshCw } from 'lucide-react';
-import axios from 'axios';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Upload, FileSpreadsheet, CheckCircle2, AlertCircle, Loader2, Trash2, ArrowRight, History, BarChart3, FolderOpen, RefreshCw, KeyRound } from 'lucide-react';
 import { ParticleBurst } from '@/components/ParticleBurst';
+import { matchService, uploadToken, apiError } from '@/lib/api';
+import type { UploadResult } from '@/types/analytics';
 
-interface MatchEntry {
-  match_id: string;
-  csv_count: number;
-  computed: boolean;
-}
+/** Same rule as the backend (app.py — MATCH_ID_RE). */
+const MATCH_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
 
+/** Order and naming rules mirror backend/spovio_metrics/loader.py (CSV_KEYS, _filename_matches). */
 const EXPECTED_CSV = [
-  { name: 'players_frames', description: 'Positions joueurs par frame (x, y, speed)', required: true },
-  { name: 'hits_events', description: 'Frappes detectees (stroke, player, speed)', required: true },
+  { name: 'players_frames', description: 'Positions joueurs par frame (x, y, vitesse)', required: true },
+  { name: 'hits_events', description: 'Frappes détectées (coup, joueur, vitesse)', required: true },
   { name: 'ball3d_xyz', description: 'Trajectoire 3D de la balle', required: false },
-  { name: 'all_events', description: 'Tous les evenements du match', required: false },
-  { name: 'rallies_selected', description: 'Rallies segmentes (debut, fin, duree)', required: false },
-  { name: 'players_heatmap_cells', description: 'Cellules heatmap pre-calculees', required: false },
-  { name: 'hits_rich', description: 'Frappes enrichies (swing, speed, contact)', required: false },
-  { name: 'net_passes', description: 'Passages de filet (sender, receiver)', required: false },
+  { name: 'all_events', description: 'Tous les événements du match (rebonds, vitres, filet)', required: false },
+  { name: 'rallies_selected', description: 'Rallies segmentés (début, fin, durée)', required: false },
+  { name: 'players_heatmap_cells', description: 'Cellules heatmap pré-calculées', required: false },
+  { name: 'hits_rich', description: 'Frappes enrichies (swing, vitesse, contact)', required: false },
+  { name: 'net_passes', description: 'Passages de filet (émetteur, receveur)', required: false },
   { name: 'player_hand', description: 'Main dominante par joueur', required: false },
   { name: 'players_stats', description: 'Stats joueurs (vitesse P98, sprints)', required: false },
-  { name: 'serves_selected', description: 'Services selectionnes (phase, cote)', required: false },
+  { name: 'serves_selected', description: 'Services sélectionnés (phase, côté)', required: false },
+  { name: 'serves_all', description: 'Tous les services détectés', required: false },
 ];
 
-interface UploadedFile {
+const REQUIRED = EXPECTED_CSV.filter((c) => c.required).map((c) => c.name);
+
+/** Client-side hint only: the server makes the final call (file name, then columns). */
+function guessCsvType(filename: string): string | null {
+  const low = filename.toLowerCase().replace(/[\s()]/g, '').replace(/\d+\.csv$/, '.csv');
+  const rules: Record<string, (s: string) => boolean> = {
+    hits_rich: (s) => s.includes('hits') && !s.includes('events') && !s.includes('candidates') && !s.includes('audio'),
+    serves_selected: (s) => s.includes('serves') && s.includes('selected'),
+    serves_all: (s) => s.includes('serves') && (s.includes('all') || s.includes('fused')),
+    net_passes: (s) => s.includes('net') && s.includes('pass'),
+    player_hand: (s) => s.includes('player') && s.includes('hand'),
+    players_stats: (s) => s.includes('players') && s.includes('stats'),
+  };
+  for (const { name } of EXPECTED_CSV) {
+    const rule = rules[name] ?? ((s: string) => name.split('_').every((part) => s.includes(part)));
+    if (rule(low)) return name;
+  }
+  return null;
+}
+
+const isCsv = (f: File) => f.name.toLowerCase().endsWith('.csv');
+
+interface SelectedFile {
   file: File;
-  csvName: string;
-  status: 'pending' | 'matched' | 'unknown';
+  guess: string | null;
+}
+
+interface UploadErrorState {
+  message: string;
+  code?: string;
+  status?: number;
 }
 
 export default function CsvUpload() {
   const navigate = useNavigate();
-  const [files, setFiles] = useState<UploadedFile[]>([]);
+  const queryClient = useQueryClient();
+  const [files, setFiles] = useState<SelectedFile[]>([]);
   const [matchId, setMatchId] = useState('');
+  const [token, setToken] = useState(uploadToken.get);
+  const [showToken, setShowToken] = useState(() => !!uploadToken.get());
   const [uploading, setUploading] = useState(false);
-  const [result, setResult] = useState<any>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [matches, setMatches] = useState<MatchEntry[]>([]);
-  const [loadingMatches, setLoadingMatches] = useState(false);
-  const folderInputRef = useRef<HTMLInputElement>(null);
+  const [result, setResult] = useState<UploadResult | null>(null);
+  const [error, setError] = useState<UploadErrorState | null>(null);
   const [showBurst, setShowBurst] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
-  const fetchMatches = async () => {
-    setLoadingMatches(true);
-    try {
-      const res = await axios.get('/api/matches');
-      setMatches(res.data.matches || []);
-    } catch {
-      // silent
-    } finally {
-      setLoadingMatches(false);
-    }
-  };
+  const matchesQuery = useQuery({ queryKey: ['matches'], queryFn: matchService.list });
+  const matches = matchesQuery.data ?? [];
 
-  useEffect(() => { fetchMatches(); }, []);
+  // `webkitdirectory` is not in React's input typings
+  useEffect(() => {
+    folderInputRef.current?.setAttribute('webkitdirectory', '');
+  }, []);
 
-  const matchFile = (filename: string): { csvName: string; status: 'matched' | 'unknown' } => {
-    const lower = filename.toLowerCase().replace(/[\d]+\.csv$/, '.csv');
-    for (const csv of EXPECTED_CSV) {
-      if (csv.name === 'hits_rich') {
-        if (lower.includes('hits') && !lower.includes('events') && !lower.includes('candidates') && !lower.includes('audio')) {
-          return { csvName: csv.name, status: 'matched' };
-        }
-        continue;
-      }
-      if (csv.name === 'net_passes') {
-        if (lower.includes('net') && lower.includes('pass')) {
-          return { csvName: csv.name, status: 'matched' };
-        }
-        continue;
-      }
-      if (csv.name === 'player_hand') {
-        if (lower.includes('player') && lower.includes('hand')) {
-          return { csvName: csv.name, status: 'matched' };
-        }
-        continue;
-      }
-      if (csv.name === 'players_stats') {
-        if (lower.includes('players') && lower.includes('stats')) {
-          return { csvName: csv.name, status: 'matched' };
-        }
-        continue;
-      }
-      if (csv.name === 'serves_selected') {
-        if (lower.includes('serves') && lower.includes('selected')) {
-          return { csvName: csv.name, status: 'matched' };
-        }
-        continue;
-      }
-      const parts = csv.name.split('_');
-      if (parts.every(p => lower.includes(p))) {
-        return { csvName: csv.name, status: 'matched' };
-      }
-    }
-    return { csvName: filename.replace(/\.csv$/i, ''), status: 'unknown' };
-  };
+  const trimmedId = matchId.trim();
+  const matchIdError = trimmedId && !MATCH_ID_RE.test(trimmedId)
+    ? 'Lettres, chiffres, « - » et « _ » uniquement (64 caractères max, sans espace).'
+    : null;
 
   const addFiles = useCallback((newFiles: File[]) => {
     setError(null);
     setResult(null);
-    const mapped = newFiles.map(f => {
-      const { csvName, status } = matchFile(f.name);
-      return { file: f, csvName, status } as UploadedFile;
-    });
-    setFiles(prev => {
-      const existing = new Set(prev.map(f => f.csvName));
-      const unique = mapped.filter(f => !existing.has(f.csvName));
-      return [...prev, ...unique];
+    setFiles((prev) => {
+      const seen = new Set(prev.map((f) => `${f.file.name}:${f.file.size}`));
+      const added = newFiles
+        .filter(isCsv)
+        .filter((f) => !seen.has(`${f.name}:${f.size}`))
+        .map((file) => ({ file, guess: guessCsvType(file.name) }));
+      return [...prev, ...added];
     });
   }, []);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault();
-    const dropped = Array.from(e.dataTransfer.files).filter(f => f.name.endsWith('.csv'));
-    addFiles(dropped);
+    addFiles(Array.from(e.dataTransfer.files));
   }, [addFiles]);
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      const selected = Array.from(e.target.files).filter(f => f.name.endsWith('.csv'));
-      addFiles(selected);
-      e.target.value = '';
-    }
-  };
-
-  const handleFolderSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      const selected = Array.from(e.target.files).filter(f => f.name.endsWith('.csv'));
-      addFiles(selected);
-      e.target.value = '';
-    }
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files) addFiles(Array.from(e.target.files));
+    e.target.value = '';
   };
 
   const removeFile = (index: number) => {
-    setFiles(prev => prev.filter((_, i) => i !== index));
+    setFiles((prev) => prev.filter((_, i) => i !== index));
     setResult(null);
   };
 
@@ -145,39 +120,41 @@ export default function CsvUpload() {
     setError(null);
   };
 
-  const handleUpload = async () => {
-    if (files.length === 0) return;
+  const handleUpload = async (overwrite = false) => {
+    if (files.length === 0 || matchIdError) return;
     setUploading(true);
     setError(null);
     setResult(null);
-
-    const id = matchId.trim() || `match-${Date.now()}`;
-
-    const formData = new FormData();
-    formData.append('match_id', id);
-    files.forEach(f => {
-      formData.append(f.csvName, f.file);
-    });
+    uploadToken.set(token.trim());
 
     try {
-      const res = await axios.post('/api/match/upload', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+      const res = await matchService.upload(files.map((f) => f.file), {
+        matchId: trimmedId || undefined,
+        overwrite,
+        token: token.trim() || undefined,
       });
-      setResult(res.data);
-      setShowBurst(true);
-      setTimeout(() => setShowBurst(false), 1500);
-      fetchMatches();
-    } catch (err: any) {
-      setError(err.response?.data?.error || err.message || 'Upload failed');
+      setResult(res);
+      if (res.status === 'ok') {
+        setShowBurst(true);
+        setTimeout(() => setShowBurst(false), 1500);
+      }
+      queryClient.invalidateQueries({ queryKey: ['matches'] });
+      queryClient.removeQueries({ queryKey: ['match-analytics', res.match_id] });
+      queryClient.removeQueries({ queryKey: ['match-video', res.match_id] });
+    } catch (err) {
+      const info = apiError(err, "L'upload a échoué");
+      if (info.status === 401) setShowToken(true);
+      setError(info);
     } finally {
       setUploading(false);
     }
   };
 
-  const matchedCount = files.filter(f => f.status === 'matched').length;
-  const requiredMatched = EXPECTED_CSV.filter(c => c.required).every(
-    c => files.some(f => f.csvName === c.name)
-  );
+  const guessedTypes = new Set(files.map((f) => f.guess).filter(Boolean));
+  const recognizedCount = files.filter((f) => f.guess).length;
+  const requiredGuessed = REQUIRED.every((name) => guessedTypes.has(name));
+  const canUpload = !uploading && files.length > 0 && !matchIdError;
+  const missingRequired = result?.missing_required ?? [];
 
   return (
     <div className="min-h-screen bg-background text-foreground py-12">
@@ -193,47 +170,83 @@ export default function CsvUpload() {
             Spovio DataView
           </h1>
           <p className="text-muted-foreground">
-            Importez vos fichiers CSV pour generer les analytics du match
+            Importez vos fichiers CSV pour générer les analytics du match
           </p>
         </motion.div>
 
         {/* Match ID */}
         <div className="mb-6">
-          <label className="block text-sm font-semibold mb-2">Match ID (optionnel)</label>
+          <label htmlFor="match-id" className="block text-sm font-semibold mb-2">Match ID (optionnel)</label>
           <input
+            id="match-id"
             type="text"
             value={matchId}
-            onChange={e => setMatchId(e.target.value)}
-            className="w-full px-4 py-2.5 rounded-xl bg-card border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
-            placeholder="auto-genere si vide"
+            onChange={(e) => setMatchId(e.target.value)}
+            aria-invalid={!!matchIdError}
+            className={`w-full px-4 py-2.5 rounded-xl bg-card border text-foreground focus:outline-none focus:ring-2 ${
+              matchIdError ? 'border-destructive focus:ring-destructive/40' : 'border-border focus:ring-primary/50'
+            }`}
+            placeholder="généré automatiquement si vide"
           />
+          {matchIdError && <p className="mt-1 text-xs text-destructive">{matchIdError}</p>}
         </div>
+
+        {/* Upload key (only needed when the server sets SPOVIO_UPLOAD_TOKEN) */}
+        {showToken ? (
+          <div className="mb-6">
+            <label htmlFor="upload-token" className="block text-sm font-semibold mb-2">Clé d'upload</label>
+            <input
+              id="upload-token"
+              type="password"
+              autoComplete="off"
+              value={token}
+              onChange={(e) => setToken(e.target.value)}
+              className="w-full px-4 py-2.5 rounded-xl bg-card border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50"
+              placeholder="fournie par l'administrateur du serveur"
+            />
+            <p className="mt-1 text-xs text-muted-foreground">Conservée uniquement pour cet onglet du navigateur.</p>
+          </div>
+        ) : (
+          <div className="mb-6 -mt-3">
+            <button
+              type="button"
+              onClick={() => setShowToken(true)}
+              className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              Le serveur demande une clé d'upload ?
+            </button>
+          </div>
+        )}
 
         {/* Expected CSV files reference */}
         <div className="mb-6 bg-card border border-border rounded-xl p-4">
-          <h3 className="text-sm font-bold mb-3 uppercase tracking-wide text-muted-foreground">
+          <h3 className="text-sm font-bold mb-1 uppercase tracking-wide text-muted-foreground">
             Fichiers attendus
           </h3>
+          <p className="text-xs text-muted-foreground mb-3">
+            Le serveur reconnaît chaque fichier par son nom puis par ses colonnes.
+          </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {EXPECTED_CSV.map(csv => {
-              const isUploaded = files.some(f => f.csvName === csv.name);
+            {EXPECTED_CSV.map((csv) => {
+              const isPresent = guessedTypes.has(csv.name);
               return (
                 <div
                   key={csv.name}
                   className={`flex items-center gap-2 px-3 py-2 rounded-lg text-sm border ${
-                    isUploaded
+                    isPresent
                       ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-600'
                       : 'bg-muted/30 border-border/50 text-muted-foreground'
                   }`}
                 >
-                  {isUploaded ? (
+                  {isPresent ? (
                     <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-500" />
                   ) : (
                     <FileSpreadsheet className="w-4 h-4 shrink-0" />
                   )}
                   <div className="min-w-0">
                     <span className="font-mono text-xs">{csv.name}</span>
-                    {csv.required && !isUploaded && (
+                    {csv.required && !isPresent && (
                       <span className="ml-1 text-[10px] text-orange-500 font-bold">REQUIS</span>
                     )}
                     <p className="text-[10px] text-muted-foreground/70 leading-tight">{csv.description}</p>
@@ -246,31 +259,35 @@ export default function CsvUpload() {
 
         {/* Drop zone */}
         <div
+          role="button"
+          tabIndex={0}
           onDrop={handleDrop}
-          onDragOver={e => e.preventDefault()}
-          className="mb-4 border-2 border-dashed border-primary/30 rounded-2xl p-8 text-center hover:border-primary/60 transition-colors bg-primary/5 cursor-pointer"
-          onClick={() => document.getElementById('csv-input')?.click()}
+          onDragOver={(e) => e.preventDefault()}
+          onClick={() => fileInputRef.current?.click()}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') fileInputRef.current?.click(); }}
+          className="mb-4 border-2 border-dashed border-primary/30 rounded-2xl p-8 text-center hover:border-primary/60 transition-colors bg-primary/5 cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/50"
         >
           <Upload className="w-10 h-10 mx-auto mb-3 text-primary/60" />
           <p className="text-sm font-semibold mb-1">
             Glissez vos fichiers CSV ici
           </p>
           <p className="text-xs text-muted-foreground">
-            ou cliquez pour selectionner des fichiers
+            ou cliquez pour sélectionner des fichiers
           </p>
           <input
-            id="csv-input"
+            ref={fileInputRef}
             type="file"
             multiple
             accept=".csv"
             className="hidden"
-            onChange={handleFileSelect}
+            onChange={handleInputChange}
           />
         </div>
 
         {/* Folder upload button */}
         <div className="mb-6 text-center">
           <button
+            type="button"
             onClick={() => folderInputRef.current?.click()}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-card border border-border text-sm font-medium hover:bg-accent transition-colors"
           >
@@ -280,13 +297,13 @@ export default function CsvUpload() {
           <input
             ref={folderInputRef}
             type="file"
+            multiple
             className="hidden"
-            onChange={handleFolderSelect}
-            {...{ webkitdirectory: '', directory: '', multiple: true } as any}
+            onChange={handleInputChange}
           />
         </div>
 
-        {/* Uploaded files list */}
+        {/* Selected files list */}
         <AnimatePresence>
           {files.length > 0 && (
             <motion.div
@@ -297,9 +314,10 @@ export default function CsvUpload() {
             >
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-sm font-bold uppercase tracking-wide text-muted-foreground">
-                  {files.length} fichier{files.length > 1 ? 's' : ''} ({matchedCount} reconnu{matchedCount > 1 ? 's' : ''})
+                  {files.length} fichier{files.length > 1 ? 's' : ''} ({recognizedCount} reconnu{recognizedCount > 1 ? 's' : ''} par leur nom)
                 </h3>
                 <button
+                  type="button"
                   onClick={clearAll}
                   className="text-xs text-muted-foreground hover:text-destructive transition-colors"
                 >
@@ -308,18 +326,16 @@ export default function CsvUpload() {
               </div>
               {files.map((f, i) => (
                 <motion.div
-                  key={f.csvName + i}
+                  key={`${f.file.name}:${f.file.size}`}
                   initial={{ opacity: 0, x: -20 }}
                   animate={{ opacity: 1, x: 0 }}
                   exit={{ opacity: 0, x: 20 }}
                   className={`flex items-center justify-between px-4 py-2.5 rounded-xl border ${
-                    f.status === 'matched'
-                      ? 'bg-emerald-500/5 border-emerald-500/30'
-                      : 'bg-orange-500/5 border-orange-500/30'
+                    f.guess ? 'bg-emerald-500/5 border-emerald-500/30' : 'bg-orange-500/5 border-orange-500/30'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    {f.status === 'matched' ? (
+                    {f.guess ? (
                       <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
                     ) : (
                       <AlertCircle className="w-4 h-4 text-orange-500 shrink-0" />
@@ -327,14 +343,16 @@ export default function CsvUpload() {
                     <div className="min-w-0">
                       <p className="text-sm font-medium truncate">{f.file.name}</p>
                       <p className="text-xs text-muted-foreground">
-                        {f.status === 'matched' ? `→ ${f.csvName}` : 'Non reconnu'}
+                        {f.guess ? `→ ${f.guess}` : 'Nom non reconnu (le serveur analysera les colonnes)'}
                         {' · '}
-                        {(f.file.size / 1024).toFixed(0)} KB
+                        {(f.file.size / 1024).toFixed(0)} Ko
                       </p>
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={() => removeFile(i)}
+                    aria-label={`Retirer ${f.file.name}`}
                     className="p-1.5 hover:bg-destructive/10 rounded-lg transition-colors"
                   >
                     <Trash2 className="w-4 h-4 text-muted-foreground hover:text-destructive" />
@@ -346,33 +364,32 @@ export default function CsvUpload() {
         </AnimatePresence>
 
         {/* Upload button */}
-        <div className="flex gap-3">
-          <button
-            onClick={handleUpload}
-            disabled={uploading || files.length === 0 || !requiredMatched}
-            className={`flex-1 flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold text-sm transition-all ${
-              uploading || files.length === 0 || !requiredMatched
-                ? 'bg-muted text-muted-foreground cursor-not-allowed'
-                : 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg shadow-primary/20'
-            }`}
-          >
-            {uploading ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                Upload en cours...
-              </>
-            ) : (
-              <>
-                <Upload className="w-4 h-4" />
-                Uploader & Calculer
-              </>
-            )}
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => handleUpload(false)}
+          disabled={!canUpload}
+          className={`w-full flex items-center justify-center gap-2 px-6 py-3 rounded-xl font-bold text-sm transition-all ${
+            canUpload
+              ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg shadow-primary/20'
+              : 'bg-muted text-muted-foreground cursor-not-allowed'
+          }`}
+        >
+          {uploading ? (
+            <>
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Upload et calcul en cours...
+            </>
+          ) : (
+            <>
+              <Upload className="w-4 h-4" />
+              Uploader & Calculer
+            </>
+          )}
+        </button>
 
-        {!requiredMatched && files.length > 0 && (
+        {!requiredGuessed && files.length > 0 && (
           <p className="mt-2 text-xs text-orange-500 text-center">
-            Les fichiers requis (players_frames, hits_events) doivent etre presents
+            players_frames et hits_events sont requis : vérifiez qu'ils font partie de la sélection.
           </p>
         )}
 
@@ -381,10 +398,31 @@ export default function CsvUpload() {
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="mt-4 p-4 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive text-sm"
+            className="mt-4 p-4 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive text-sm space-y-3"
           >
-            <AlertCircle className="w-4 h-4 inline mr-2" />
-            {error}
+            <p>
+              <AlertCircle className="w-4 h-4 inline mr-2" />
+              {error.message}
+            </p>
+            {error.code === 'match_exists' && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleUpload(true)}
+                  disabled={uploading}
+                  className="px-4 py-2 rounded-lg bg-destructive text-destructive-foreground text-xs font-bold hover:bg-destructive/90 transition-colors"
+                >
+                  Remplacer le match existant
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setMatchId(''); setError(null); }}
+                  className="px-4 py-2 rounded-lg bg-card border border-border text-foreground text-xs font-bold hover:bg-accent transition-colors"
+                >
+                  Utiliser un nouvel identifiant
+                </button>
+              </div>
+            )}
           </motion.div>
         )}
 
@@ -396,35 +434,50 @@ export default function CsvUpload() {
             className="mt-6 p-6 rounded-2xl bg-card border border-border"
           >
             <div className="flex items-center gap-2 mb-4">
-              <CheckCircle2 className="w-5 h-5 text-emerald-500" />
-              <h3 className="font-bold text-lg">Resultat</h3>
+              {result.status === 'ok' ? (
+                <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+              ) : (
+                <AlertCircle className="w-5 h-5 text-orange-500" />
+              )}
+              <h3 className="font-bold text-lg">Résultat</h3>
             </div>
             <div className="grid grid-cols-2 gap-4 mb-4">
               <div className="bg-muted/30 rounded-xl p-3 text-center">
-                <p className="text-2xl font-extrabold text-primary">{result.files_saved?.length || 0}</p>
-                <p className="text-xs text-muted-foreground">Fichiers sauvegardes</p>
+                <p className="text-2xl font-extrabold text-primary">{result.files_saved.length}</p>
+                <p className="text-xs text-muted-foreground">Fichiers sauvegardés</p>
               </div>
               <div className="bg-muted/30 rounded-xl p-3 text-center">
-                <p className="text-2xl font-extrabold text-emerald-500">{result.players_detected || 0}</p>
-                <p className="text-xs text-muted-foreground">Joueurs detectes</p>
+                <p className="text-2xl font-extrabold text-emerald-500">{result.players_detected}</p>
+                <p className="text-xs text-muted-foreground">Joueurs détectés</p>
               </div>
             </div>
-            <div className="text-sm mb-4">
-              <p><span className="font-semibold">Match ID:</span> {result.match_id}</p>
-              <p><span className="font-semibold">Status:</span>{' '}
+            <div className="text-sm mb-4 space-y-1">
+              <p><span className="font-semibold">Match ID :</span> {result.match_id}</p>
+              <p>
+                <span className="font-semibold">Statut :</span>{' '}
                 <span className={result.status === 'ok' ? 'text-emerald-500' : 'text-orange-500'}>
                   {result.status}
                 </span>
               </p>
-              {result.files_saved && (
-                <p className="mt-1 text-muted-foreground">
-                  Fichiers: {result.files_saved.join(', ')}
-                </p>
+              {missingRequired.length > 0 && (
+                <p className="text-orange-500">Fichiers requis manquants : {missingRequired.join(', ')}</p>
+              )}
+              {result.files_rejected.length > 0 && (
+                <p className="text-muted-foreground">Ignorés (pas des CSV) : {result.files_rejected.join(', ')}</p>
               )}
             </div>
-            {result.status === 'ok' && result.players_detected >= 4 && (
+            <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              {Object.entries(result.detected).map(([type, file]) => (
+                <div key={type} className="flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg bg-muted/30 text-xs">
+                  <span className="font-mono">{type}</span>
+                  <span className={`truncate ${file ? 'text-emerald-600' : 'text-muted-foreground/60'}`}>{file ?? '—'}</span>
+                </div>
+              ))}
+            </div>
+            {result.status === 'ok' && result.players_detected > 0 && (
               <button
-                onClick={() => navigate(`/analytics/${result.match_id}`)}
+                type="button"
+                onClick={() => navigate(`/analytics/${encodeURIComponent(result.match_id)}`)}
                 className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-500 text-white font-bold text-sm hover:bg-emerald-600 transition-colors shadow-lg shadow-emerald-500/20"
               >
                 Voir les Analytics
@@ -447,22 +500,29 @@ export default function CsvUpload() {
               <h2 className="text-lg font-extrabold tracking-tight">Historique des matchs</h2>
             </div>
             <button
-              onClick={fetchMatches}
-              disabled={loadingMatches}
+              type="button"
+              onClick={() => matchesQuery.refetch()}
+              disabled={matchesQuery.isFetching}
               className="p-2 rounded-lg hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
-              aria-label="Rafraichir"
+              aria-label="Rafraîchir"
             >
-              <RefreshCw className={`w-4 h-4 ${loadingMatches ? 'animate-spin' : ''}`} />
+              <RefreshCw className={`w-4 h-4 ${matchesQuery.isFetching ? 'animate-spin' : ''}`} />
             </button>
           </div>
 
-          {matches.length === 0 && !loadingMatches && (
-            <div className="text-center py-8 text-muted-foreground text-sm">
-              Aucun match analyse pour le moment
+          {matchesQuery.isError && (
+            <div className="text-center py-8 text-destructive text-sm">
+              Impossible de joindre le serveur d'analyse.
             </div>
           )}
 
-          {loadingMatches && matches.length === 0 && (
+          {!matchesQuery.isError && matches.length === 0 && !matchesQuery.isPending && (
+            <div className="text-center py-8 text-muted-foreground text-sm">
+              Aucun match analysé pour le moment
+            </div>
+          )}
+
+          {matchesQuery.isPending && (
             <div className="flex items-center justify-center py-8 gap-2 text-muted-foreground text-sm">
               <Loader2 className="w-4 h-4 animate-spin" />
               Chargement...
@@ -495,7 +555,8 @@ export default function CsvUpload() {
                   </div>
                 </div>
                 <button
-                  onClick={() => navigate(`/analytics/${m.match_id}`)}
+                  type="button"
+                  onClick={() => navigate(`/analytics/${encodeURIComponent(m.match_id)}`)}
                   className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-primary/10 text-primary text-xs font-bold hover:bg-primary hover:text-primary-foreground transition-all opacity-80 group-hover:opacity-100"
                 >
                   Voir Analytics

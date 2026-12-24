@@ -4,11 +4,13 @@ import { Crosshair, Gauge, ArrowUpRight, RotateCw, Target, Shield, Timer, BarCha
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
-import { InfoPopup, SECTION_INFO } from '../InfoPopup';
+import { InfoPopup } from '../InfoPopup';
+import { SECTION_INFO } from '../sectionInfo';
+import type { MatchAnalytics } from '@/types/analytics';
 
 interface ServeReturnsTabProps {
   player: AnalyticsPlayer;
-  analyticsData?: any;
+  analyticsData?: MatchAnalytics;
 }
 
 export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps) {
@@ -20,35 +22,20 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
     firstServePct, secondServeCount, faultsDetected,
     serveAiming, returnCount, returnErrorsPct, returnTypes
   } = useMemo(() => {
-    if (data) {
-      const srv = data.serve || {};
-      const ret = data.returns || {};
-      return {
-        serveCount: srv.total ?? 0,
-        avgServeSpeed: srv.avg_speed_kmh ?? 0,
-        maxServeSpeed: srv.max_speed_kmh ?? 0,
-        serveWinnersPct: srv.winners_pct ?? 0,
-        firstServePct: srv.first_serve_pct ?? 0,
-        secondServeCount: srv.second_serve_count ?? 0,
-        faultsDetected: srv.faults_detected ?? 0,
-        serveAiming: srv.aiming ?? { t_pct: 33, body_pct: 34, wall_pct: 33 },
-        returnCount: ret.total ?? 0,
-        returnErrorsPct: ret.errors_pct ?? 0,
-        returnTypes: ret.types ?? { flat_pct: 50, short_lob_pct: 30, long_lob_pct: 20 },
-      };
-    }
+    const srv = data?.serve;
+    const ret = data?.returns;
     return {
-      serveCount: 0,
-      avgServeSpeed: 0,
-      maxServeSpeed: 0,
-      serveWinnersPct: 0,
-      firstServePct: 0,
-      secondServeCount: 0,
-      faultsDetected: 0,
-      serveAiming: { t_pct: 0, body_pct: 0, wall_pct: 0 },
-      returnCount: 0,
-      returnErrorsPct: 0,
-      returnTypes: { flat_pct: 0, short_lob_pct: 0, long_lob_pct: 0 },
+      serveCount: srv?.total ?? 0,
+      avgServeSpeed: srv?.avg_speed_kmh ?? 0,
+      maxServeSpeed: srv?.max_speed_kmh ?? 0,
+      serveWinnersPct: srv?.winners_pct ?? 0,
+      firstServePct: srv?.first_serve_pct ?? 0,
+      secondServeCount: srv?.second_serve_count ?? 0,
+      faultsDetected: srv?.faults_detected ?? 0,
+      serveAiming: srv?.aiming ?? { t_pct: 0, body_pct: 0, wall_pct: 0 },
+      returnCount: ret?.total ?? 0,
+      returnErrorsPct: ret?.errors_pct ?? 0,
+      returnTypes: ret?.types ?? { flat_pct: 0, short_lob_pct: 0, long_lob_pct: 0 },
     };
   }, [data]);
 
@@ -282,12 +269,12 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
         const side = enriched.side_performance;
         const endings = enriched.rally_endings;
         const rallyLen = enriched.rally_length;
-        const hasAny = (warmup?.match_serves > 0) || (side?.deuce_rallies > 0) || (Object.keys(endings || {}).length > 0) || (rallyLen?.avg_exchanges > 0);
+        const hasAny = (warmup?.match_serves ?? 0) > 0 || (side?.deuce_rallies ?? 0) > 0 || (Object.keys(endings || {}).length > 0) || (rallyLen?.avg_exchanges ?? 0) > 0;
         if (!hasAny) return null;
         return (
           <>
             {/* Warmup filter + Side performance */}
-            {(warmup?.match_serves > 0 || side?.deuce_rallies > 0) && (
+            {((warmup?.match_serves ?? 0) > 0 || (side?.deuce_rallies ?? 0) > 0) && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
                 className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-primary to-indigo-600">
@@ -299,7 +286,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
                 </div>
                 <div className="p-6 space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {warmup?.match_serves > 0 && (
+                  {(warmup?.match_serves ?? 0) > 0 && (
                     <>
                       <div className="bg-primary/10 rounded-xl p-3 text-center">
                         <p className="text-xl font-extrabold text-primary">{warmup.match_serves}</p>
@@ -311,7 +298,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
                       </div>
                     </>
                   )}
-                  {side?.deuce_rallies > 0 && (
+                  {(side?.deuce_rallies ?? 0) > 0 && (
                     <>
                       <div className="bg-emerald-500/10 rounded-xl p-3 text-center">
                         <p className="text-xl font-extrabold text-emerald-500">{side.deuce_rallies}</p>
@@ -329,7 +316,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
             )}
 
             {/* Rally endings + Rally length */}
-            {(Object.keys(endings || {}).length > 0 || rallyLen?.avg_exchanges > 0) && (
+            {(Object.keys(endings || {}).length > 0 || (rallyLen?.avg_exchanges ?? 0) > 0) && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}
                 className="bg-card text-card-foreground border border-border rounded-2xl shadow-lg overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
@@ -340,7 +327,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
                   <InfoPopup {...SECTION_INFO.structure_rallies} />
                 </div>
                 <div className="p-6 space-y-4">
-                {rallyLen?.avg_exchanges > 0 && (
+                {(rallyLen?.avg_exchanges ?? 0) > 0 && (
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     <div className="bg-cyan-500/10 rounded-xl p-3 text-center">
                       <p className="text-xl font-extrabold text-cyan-500">{rallyLen.avg_exchanges}</p>
@@ -364,7 +351,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
                   <div>
                     <p className="text-xs font-semibold text-muted-foreground uppercase mb-2">Fin de rally</p>
                     <div className="flex flex-wrap gap-2">
-                      {Object.entries(endings).map(([reason, count]: [string, any]) => (
+                      {Object.entries(endings ?? {}).map(([reason, count]) => (
                         <span key={reason} className="bg-muted/50 rounded-lg px-3 py-1.5 text-xs font-semibold">
                           {reason}: <span className="text-primary">{count}</span>
                         </span>

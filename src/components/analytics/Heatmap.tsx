@@ -1,12 +1,14 @@
 import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Crosshair, BarChart3, Activity, RotateCw, Map } from 'lucide-react';
-import { InfoPopup, SECTION_INFO } from './InfoPopup';
+import { InfoPopup } from './InfoPopup';
+import { SECTION_INFO } from './sectionInfo';
 import type { AnalyticsPlayer } from './PlayerSelector';
+import type { MatchAnalytics } from '@/types/analytics';
 
 interface HeatmapProps {
   player?: AnalyticsPlayer;
-  analyticsData?: any;
+  analyticsData?: MatchAnalytics;
 }
 
 // ─── Court SVG geometry ──────────────────────────────────────────────────────
@@ -212,9 +214,9 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
   const realBlobs = useMemo((): Blob[] | null => {
     const cells = realPos?.heatmap_cells;
     if (!cells?.length) return null;
-    const maxPct = Math.max(...cells.map((c: any) => c.pct));
+    const maxPct = Math.max(...cells.map((c) => c.pct));
     if (!maxPct) return null;
-    return cells.map((c: any) => {
+    return cells.map((c) => {
       const norm = c.pct / maxPct;
       // Force all heat to player's side (y<10 → bottom/RIGHT in horizontal)
       // like trajectory per-hit symmetry
@@ -227,7 +229,7 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
         i: Math.min(1, 0.3 + norm * 0.7),
       };
     });
-  }, [realPos, isTeamB]);
+  }, [realPos]);
 
   const realLandings = useMemo((): BallLanding[] | null => {
     const tm = realShots?.target_map;
@@ -239,7 +241,7 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
       net_hit: "#EF4444",
       player_hit: "#10B981",
     };
-    return tm.map((t: any, i: number) => {
+    return tm.map((t, i) => {
       // Apply Team B symmetry, then force all dots to opponent's side (y>=10 → top/LEFT)
       let tx = isTeamB ? 10 - t.x : t.x;
       let ty = isTeamB ? 20 - t.y : t.y;

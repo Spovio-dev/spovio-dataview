@@ -2,15 +2,17 @@ import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Trophy, TrendingUp, Award, Medal, CheckCircle2, Target, ArrowRight, Bot, Calendar } from 'lucide-react';
 import type { AnalyticsPlayer } from '../PlayerSelector';
-import { InfoPopup, SECTION_INFO } from '../InfoPopup';
+import { InfoPopup } from '../InfoPopup';
+import { SECTION_INFO } from '../sectionInfo';
+import type { MatchAnalytics } from '@/types/analytics';
 
 interface SummaryTabProps {
   player: AnalyticsPlayer;
-  analyticsData?: any;
+  analyticsData?: MatchAnalytics;
 }
 
 export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
-  const { smashMaxSpeed, distStr, srvRegPct, speedQualifier, distQualifier, srvQualifier, srvSubtitle, speedSubtitle, distSubtitle, coachStrengths, coachImprovements, speedBarPct, distBarPct } = useMemo(() => {
+  const { smashMaxSpeed, distStr, srvRegPct, srvBarPct, speedQualifier, distQualifier, srvQualifier, srvSubtitle, speedSubtitle, distSubtitle, coachStrengths, coachImprovements, speedBarPct, distBarPct } = useMemo(() => {
     const playerId = player.playerId || `J${player.id}`;
     const realSummary = analyticsData?.summary?.[playerId];
 
@@ -20,7 +22,7 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
       const speedStat = stats[1] || { value: '0 km/h', qualifier: '—', subtitle: '' };
       const distStat = stats[2] || { value: '0 km', qualifier: '—', subtitle: '' };
 
-      const advice = realSummary.coach_advice || {};
+      const advice = realSummary.coach_advice;
 
       const speedNum = parseFloat(speedStat.value) || 0;
       const distNum = parseFloat(distStat.value) || 0;
@@ -29,14 +31,15 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
         smashMaxSpeed: speedStat.value,
         distStr: distStat.value,
         srvRegPct: srvStat.value,
+        srvBarPct: `${Math.min(100, parseFloat(srvStat.value) || 0)}%`,
         speedQualifier: speedStat.qualifier || '—',
         distQualifier: distStat.qualifier || '—',
         srvQualifier: srvStat.qualifier || '—',
         srvSubtitle: srvStat.subtitle || '',
         speedSubtitle: speedStat.subtitle || '',
         distSubtitle: distStat.subtitle || '',
-        coachStrengths: advice.strengths || [],
-        coachImprovements: advice.improvements || [],
+        coachStrengths: advice?.strengths ?? [],
+        coachImprovements: advice?.improvements ?? [],
         speedBarPct: `${Math.min(100, Math.round(speedNum * 100 / 150))}%`,
         distBarPct: `${Math.min(100, Math.round(distNum * 100))}%`,
       };
@@ -45,15 +48,16 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
     return {
       smashMaxSpeed: '— km/h',
       distStr: '— km',
-      srvRegPct: '—%',
+      srvRegPct: '—',
+      srvBarPct: '0%',
       speedQualifier: '—',
       distQualifier: '—',
       srvQualifier: '—',
       srvSubtitle: '',
       speedSubtitle: '',
       distSubtitle: '',
-      coachStrengths: [],
-      coachImprovements: [],
+      coachStrengths: [] as string[],
+      coachImprovements: [] as string[],
       speedBarPct: '0%',
       distBarPct: '0%',
     };
@@ -88,12 +92,12 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
                 <Trophy className="w-6 h-6 text-primary" />
               </div>
               <div className="flex-1">
-                <div className="font-bold mb-1">Régularité au Service : {srvRegPct} de premières balles</div>
+                <div className="font-bold mb-1">Régularité au Service : {srvRegPct}</div>
                 <div className="flex items-center gap-2">
                   <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
                     <motion.div
                       initial={{ width: 0 }}
-                      animate={{ width: srvRegPct }}
+                      animate={{ width: srvBarPct }}
                       transition={{ duration: 1, delay: 0.3 }}
                       className="h-full bg-gradient-to-r from-primary to-cyan-400 rounded-full"
                     />

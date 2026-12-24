@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion';
 import { TrendingUp, TrendingDown, Trophy, Check } from 'lucide-react';
 import { ReactNode } from 'react';
-import { InfoPopup, SECTION_INFO } from './InfoPopup';
+import { InfoPopup } from './InfoPopup';
+import { SECTION_INFO } from './sectionInfo';
 
 interface MetricCardProps {
   icon: ReactNode;

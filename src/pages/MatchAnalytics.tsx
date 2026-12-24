@@ -1,5 +1,7 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useQuery } from '@tanstack/react-query';
+import { useParams, Navigate, Link } from 'react-router-dom';
 import { MatchHeader } from '@/components/analytics/MatchHeader';
 import { AnalyticsPlayer } from '@/components/analytics/PlayerSelector';
 import { TabType } from '@/components/analytics/MetricsTabs';
@@ -11,113 +13,113 @@ import { ServeReturnsTab } from '@/components/analytics/tabs/ServeReturnsTab';
 import { TeamTab } from '@/components/analytics/tabs/TeamTab';
 import { SummaryTab } from '@/components/analytics/tabs/SummaryTab';
 import { TabErrorBoundary } from '@/components/analytics/ErrorBoundary';
-import { useParams, Navigate } from 'react-router-dom';
-import { videoService, matchAnalyticsService } from '@/lib/api';
 import { AnalyticsSkeleton } from '@/components/analytics/AnalyticsSkeleton';
+import { videoService, matchAnalyticsService, apiError } from '@/lib/api';
+import type { PlayerCard } from '@/types/analytics';
+
+function toAnalyticsPlayer(p: PlayerCard, idx: number): AnalyticsPlayer {
+  const slot = p.player_slot || idx + 1;
+  return {
+    id: slot,
+    name: String(p.player_name || `Player ${slot}`).toUpperCase(),
+    team: p.team || (idx < 2 ? 'A' : 'B'),
+    position: p.position_data?.role || '—',
+    distance: p.movement_data?.distance_km ?? 0,
+    maxSpeed: p.movement_data?.max_speed_kmh ?? 0,
+    shots: p.shots_data?.total_shots ?? 0,
+    performanceScore: p.overall_score ?? 0,
+    playerId: p.player_id || `J${slot}`,
+  };
+}
+
+function formatDuration(seconds: number | undefined): string {
+  if (!seconds || seconds <= 0) return '';
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return h > 0 ? `${h}h ${m}min` : `${m}min`;
+}
+
+function formatDate(raw: string | undefined): string {
+  if (!raw) return '';
+  const d = new Date(raw);
+  return Number.isNaN(d.getTime())
+    ? raw
+    : d.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', year: 'numeric' });
+}
 
 export default function MatchAnalytics() {
-  const { matchId } = useParams<{ matchId?: string }>();
-  const [videoData, setVideoData] = useState<any | null>(null);
-  const [matchAnalyticsData, setMatchAnalyticsData] = useState<any | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { matchId = '' } = useParams<{ matchId: string }>();
   const [selectedPlayerId, setSelectedPlayerId] = useState<number>(1);
   const [activeTab, setActiveTab] = useState<TabType>('position');
 
-  // Redirect if no matchId
-  if (!matchId) {
-    return <Navigate to="/analytics" replace />;
-  }
+  const analyticsQuery = useQuery({
+    queryKey: ['match-analytics', matchId],
+    queryFn: ({ signal }) => matchAnalyticsService.getMatchAnalytics(matchId, signal),
+    enabled: !!matchId,
+    staleTime: 5 * 60_000,
+    retry: (count, err) => apiError(err).status !== 404 && count < 2,
+  });
 
-  useEffect(() => {
-    setLoading(true);
-    setError(null);
+  // Header metadata is optional: the page still works without it
+  const videoQuery = useQuery({
+    queryKey: ['match-video', matchId],
+    queryFn: ({ signal }) => videoService.getVideo(matchId, signal),
+    enabled: !!matchId,
+    staleTime: 5 * 60_000,
+    retry: false,
+  });
 
-    const videoPromise = videoService.getVideo(matchId)
-      .then((res) => {
-        if (res.data) setVideoData(res.data.video || res.data);
-      })
-      .catch(() => {});
+  const playersList = useMemo(
+    () => (analyticsQuery.data?.players ?? []).map(toAnalyticsPlayer),
+    [analyticsQuery.data],
+  );
 
-    const analyticsPromise = matchAnalyticsService.getMatchAnalytics(matchId)
-      .then((res) => {
-        if (res.data?.analytics) setMatchAnalyticsData(res.data);
-      })
-      .catch((err) => {
-        setError("Impossible de charger les données du match.");
-        console.warn("Could not fetch match analytics:", err);
-      });
+  const activePlayer = useMemo(
+    () => playersList.find((p) => p.id === selectedPlayerId) ?? playersList[0],
+    [playersList, selectedPlayerId],
+  );
 
-    Promise.all([videoPromise, analyticsPromise]).finally(() => setLoading(false));
-  }, [matchId]);
+  if (!matchId) return <Navigate to="/upload" replace />;
 
-  const playersList = useMemo(() => {
-    if (!matchAnalyticsData?.players || !Array.isArray(matchAnalyticsData.players)) return [];
+  if (analyticsQuery.isPending) return <AnalyticsSkeleton />;
 
-    return matchAnalyticsData.players.map((p: any, idx: number) => {
-      const mov = p.movement_data || {};
-      const shots = p.shots_data || {};
-      const pos = p.position_data || {};
-      const slot = p.player_slot || idx + 1;
-      const team = p.team || (idx < 2 ? 'A' : 'B');
-      const rawName = p.player_name || `Player ${slot}`;
-      return {
-        id: slot,
-        name: String(rawName).toUpperCase(),
-        team,
-        position: pos.role || '—',
-        distance: mov.distance_km ?? 0,
-        maxSpeed: mov.max_speed_kmh ?? 0,
-        shots: shots.total_shots ?? 0,
-        performanceScore: p.overall_score ?? 0,
-        playerId: p.player_id || `J${slot}`,
-      } as AnalyticsPlayer;
-    });
-  }, [matchAnalyticsData]);
-
-  const activePlayer = useMemo(() => {
-    return playersList.find(p => p.id === selectedPlayerId) || playersList[0];
-  }, [playersList, selectedPlayerId]);
-
-  // Derived Header Fields — no fake fallbacks
-  const matchTitle = videoData?.title || `Match #${matchId}`;
-  const venue = videoData?.venue || '';
-  const courtName = videoData?.court_name || '';
-  const rawDate = videoData?.recorded_at || videoData?.date || videoData?.created_at;
-  const formattedDate = rawDate
-    ? new Date(rawDate).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" })
-    : '';
-  const locationParts = [courtName, venue, formattedDate].filter(Boolean);
-  const locationStr = locationParts.length > 0 ? locationParts.join(' • ') : '';
-
-  const rawDuration = videoData?.duration;
-  const formattedDuration = rawDuration && rawDuration > 0
-    ? Math.floor(rawDuration / 3600) > 0
-      ? `${Math.floor(rawDuration / 3600)}h ${Math.floor((rawDuration % 3600) / 60)}min`
-      : `${Math.floor(rawDuration / 60)}min`
-    : '';
-
-  if (loading) {
-    return <AnalyticsSkeleton />;
-  }
-
-  // Error state
-  if (error && !matchAnalyticsData) {
+  if (analyticsQuery.isError || !analyticsQuery.data?.analytics) {
+    const err = apiError(analyticsQuery.error);
+    const message = err.status === 404
+      ? `Le match « ${matchId} » est introuvable.`
+      : 'Impossible de charger les données du match.';
     return (
       <div className="min-h-screen bg-background text-foreground flex items-center justify-center">
         <div className="text-center space-y-4">
-          <p className="text-destructive font-semibold">{error}</p>
-          <a href="/analytics" className="text-primary underline">Retour à la liste des matchs</a>
+          <p className="text-destructive font-semibold">{message}</p>
+          <Link to="/upload" className="text-primary underline">Importer un match</Link>
         </div>
       </div>
     );
   }
 
-  if (!activePlayer) return null;
+  const analytics = analyticsQuery.data.analytics;
+
+  if (!activePlayer) {
+    return (
+      <div className="min-h-screen bg-background text-foreground flex items-center justify-center">
+        <div className="text-center space-y-4">
+          <p className="font-semibold">Aucun joueur détecté dans ce match.</p>
+          <Link to="/upload" className="text-primary underline">Importer un autre match</Link>
+        </div>
+      </div>
+    );
+  }
+
+  const video = videoQuery.data;
+  const matchTitle = video?.title || `Match #${matchId}`;
+  const locationStr = [video?.court_name, video?.venue, formatDate(video?.recorded_at || video?.date)]
+    .filter(Boolean)
+    .join(' • ');
+  const formattedDuration = formatDuration(video?.duration ?? analytics.duration_s);
 
   return (
-    <div className="min-h-screen bg-background text-foreground pt-24 sm:pt-28 pb-12">
-
+    <div className="min-h-screen bg-background text-foreground pt-32 sm:pt-28 pb-12">
       <MatchHeader
         matchTitle={matchTitle}
         location={locationStr}
@@ -138,13 +140,20 @@ export default function MatchAnalytics() {
             className="w-full"
           >
             <TabErrorBoundary key={`eb-${activeTab}-${activePlayer.id}`}>
-              {activeTab === 'position' && <PositionTab player={activePlayer} players={playersList} onSelectPlayer={(p) => setSelectedPlayerId(p.id)} analyticsData={matchAnalyticsData?.analytics} />}
-              {activeTab === 'intensity' && <IntensityTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
-              {activeTab === 'shots' && <ShotsTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
-              {activeTab === 'contribution' && <ContributionTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
-              {activeTab === 'serve_returns' && <ServeReturnsTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
-              {activeTab === 'team' && <TeamTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
-              {activeTab === 'summary' && <SummaryTab player={activePlayer} analyticsData={matchAnalyticsData?.analytics} />}
+              {activeTab === 'position' && (
+                <PositionTab
+                  player={activePlayer}
+                  players={playersList}
+                  onSelectPlayer={(p) => setSelectedPlayerId(p.id)}
+                  analyticsData={analytics}
+                />
+              )}
+              {activeTab === 'intensity' && <IntensityTab player={activePlayer} analyticsData={analytics} />}
+              {activeTab === 'shots' && <ShotsTab player={activePlayer} analyticsData={analytics} />}
+              {activeTab === 'contribution' && <ContributionTab player={activePlayer} analyticsData={analytics} />}
+              {activeTab === 'serve_returns' && <ServeReturnsTab player={activePlayer} analyticsData={analytics} />}
+              {activeTab === 'team' && <TeamTab player={activePlayer} analyticsData={analytics} />}
+              {activeTab === 'summary' && <SummaryTab player={activePlayer} analyticsData={analytics} />}
             </TabErrorBoundary>
           </motion.div>
         </AnimatePresence>
@@ -152,4 +161,3 @@ export default function MatchAnalytics() {
     </div>
   );
 }
-

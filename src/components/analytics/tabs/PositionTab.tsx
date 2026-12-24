@@ -1,22 +1,26 @@
 import { useMemo, useRef, useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { TrendingUp, Activity, Compass, Target, Sparkles, ArrowLeftRight, ArrowUpDown, Navigation, Zap, MapPin, UserCheck } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
 import { Heatmap } from '../Heatmap';
-import { InfoPopup, SECTION_INFO } from '../InfoPopup';
+import { InfoPopup } from '../InfoPopup';
+import { SECTION_INFO } from '../sectionInfo';
+import type { MatchAnalytics, TimelinePoint } from '@/types/analytics';
 
 interface PositionTabProps {
   player: AnalyticsPlayer;
   players?: AnalyticsPlayer[];
   onSelectPlayer?: (player: AnalyticsPlayer) => void;
-  analyticsData?: any;
+  analyticsData?: MatchAnalytics;
 }
 
+/** Timeline zone scale: 3 = net (0 m), 1.5 = mid-court (5 m), 0 = back wall (10 m) */
+const ZONE_LABELS: Record<number, string> = { 0: 'Fond', 1.5: 'Mi-court', 3: 'Filet' };
+const zoneLabel = (value: number) => ZONE_LABELS[value] ?? '';
+
 export function PositionTab({ player, players, onSelectPlayer, analyticsData }: PositionTabProps) {
-  const { matchId } = useParams<{ matchId?: string }>();
   const playerId = player.playerId || `J${player.id}`;
   const realPos = analyticsData?.position?.[playerId];
 
@@ -24,7 +28,7 @@ export function PositionTab({ player, players, onSelectPlayer, analyticsData }: 
     // ── Real data from backend ──
     if (realPos) {
       return {
-        timelineData: realPos.timeline || [],
+        timelineData: realPos.timeline ?? [],
         surfaceCoverage: `${realPos.surface_pct}%`,
         netDistance: `${realPos.dist_to_net_m} m`,
         highlightText: realPos.highlight || '',
@@ -39,7 +43,7 @@ export function PositionTab({ player, players, onSelectPlayer, analyticsData }: 
       highlightText: '',
       avgSpeed: undefined as number | undefined,
     };
-  }, [player, matchId, realPos]);
+  }, [realPos]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const [activeIdx, setActiveIdx] = useState(0);
@@ -298,8 +302,13 @@ export function PositionTab({ player, players, onSelectPlayer, analyticsData }: 
             </defs>
             <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
             <XAxis dataKey="time" style={{ fontSize: '12px' }} />
-            <YAxis domain={[0, 3]} ticks={[0, 1, 2, 3]} tickFormatter={(value) => ['Fond', 'Mi-ct', 'Filet'][value] || ''} style={{ fontSize: '12px' }} />
-            <Tooltip />
+            <YAxis domain={[0, 3]} ticks={[0, 1.5, 3]} tickFormatter={zoneLabel} width={70} style={{ fontSize: '12px' }} />
+            <Tooltip
+              formatter={(_value, _name, item) => {
+                const dist = (item.payload as TimelinePoint).dist_net_m;
+                return [dist == null ? 'Pas de suivi' : `${dist.toLocaleString('fr-FR')} m du filet`, 'Position'];
+              }}
+            />
             <Area type="monotone" dataKey="zone" stroke="#0066FF" strokeWidth={2} fill="url(#positionGradient)" />
           </AreaChart>
         </ResponsiveContainer>

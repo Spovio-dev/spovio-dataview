@@ -3,8 +3,9 @@ import { motion } from 'framer-motion';
 import { Target, Clock, Flame, Zap, Wind, Activity, Sparkles, RotateCw } from 'lucide-react';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
-import { MatchHighlightsReel } from '../MatchHighlightsReel';
-import { InfoPopup, SECTION_INFO } from '../InfoPopup';
+import { InfoPopup } from '../InfoPopup';
+import { SECTION_INFO } from '../sectionInfo';
+import type { MatchAnalytics, Trajectory } from '@/types/analytics';
 
 interface TrajectoryItem {
   id: string;
@@ -239,7 +240,7 @@ function PadelCourtCanvas({ isHorizontal, trajectories }: PadelCourtCanvasProps)
 
 interface ShotsTabProps {
   player: AnalyticsPlayer;
-  analyticsData?: any;
+  analyticsData?: MatchAnalytics;
 }
 
 export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
@@ -269,7 +270,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
   const playerId = player.playerId || `J${player.id}`;
   const realData = analyticsData?.shots?.[playerId];
 
-  const { dynamicShotData, dynamicCategoryMap, maxSmashStr, avgSpeedStr, reactionAvg, reactionMin, realTopShots, totalShots, hasRealTrajectories, matchDuration } = useMemo(() => {
+  const { dynamicShotData, dynamicCategoryMap, maxSmashStr, avgSpeedStr, bounceToHitAvg, bounceToHitMin, realTopShots, totalShots, hasRealTrajectories, matchDuration } = useMemo(() => {
     const total = realData?.total || player.shots || 0;
 
     const sData = realData?.hit_zone ? [
@@ -285,10 +286,11 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
     const maxSmash = realData?.speed_max_kmh ? Math.round(realData.speed_max_kmh) : 0;
     const avgSpd = realData?.speed_avg_kmh ? Math.round(realData.speed_avg_kmh) : 0;
 
-    const rAvg = realData?.reaction_avg_s != null ? `${realData.reaction_avg_s} s` : '-';
-    const rMin = realData?.reaction_min_s != null ? `${realData.reaction_min_s} s` : '-';
+    // Ball's previous bounce (or net crossing) → player's hit: time available to play the ball
+    const bthAvg = realData?.bounce_to_hit_avg_s ? `${realData.bounce_to_hit_avg_s} s` : '-';
+    const bthMin = realData?.bounce_to_hit_min_s ? `${realData.bounce_to_hit_min_s} s` : '-';
 
-    const rTopShots = realData?.best_shots?.length ? realData.best_shots.map((s: any, i: number) => ({
+    const rTopShots = realData?.best_shots?.length ? realData.best_shots.map((s, i) => ({
       id: s.rank || i + 1,
       type: `${s.name} ${Math.round(s.speed_kmh)} km/h`,
       time: s.time || '—',
@@ -319,7 +321,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
       const scaleX = (x: number) => 18 + (x / 10.0) * 214;
       const scaleY = (y: number) => 18 + ((20.0 - y) / 20.0) * 440;
 
-      const realTrajs: TrajectoryItem[] = realData.trajectories.map((t: any, i: number) => {
+      const realTrajs: TrajectoryItem[] = realData.trajectories.map((t: Trajectory, i: number) => {
         const flip = t.startY > 10;
         const sx = flip ? 10 - t.startX : t.startX;
         const sy = flip ? 20 - t.startY : t.startY;
@@ -342,7 +344,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         t_s: t.t_s,
       }; });
 
-      const faultCount = realData.trajectories.filter((t: any) => t.is_fault).length;
+      const faultCount = realData.trajectories.filter((t) => t.is_fault).length;
       const validCount = realData.trajectories.length - faultCount;
       map.all = { id: 'all', label: `Toutes les trajectoires (${realTrajs.length})`, trajectories: realTrajs, cards: [], insight: `${validCount} valides · ${faultCount} fautes` };
     }
@@ -352,8 +354,8 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
       dynamicCategoryMap: map,
       maxSmashStr: maxSmash ? `${maxSmash} km/h` : '-',
       avgSpeedStr: avgSpd ? `${avgSpd} km/h` : '-',
-      reactionAvg: rAvg,
-      reactionMin: rMin,
+      bounceToHitAvg: bthAvg,
+      bounceToHitMin: bthMin,
       realTopShots: rTopShots,
       totalShots: total,
       hasRealTrajectories: !!realData?.trajectories?.length,
@@ -503,7 +505,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                         value={timeSliderValue}
                         onChange={(e) => setTimeSliderValue(Number(e.target.value))}
                         className="flex-1 accent-primary cursor-pointer"
-                        style={{ writingMode: 'vertical-lr' as any }}
+                        style={{ writingMode: 'vertical-lr' }}
                       />
                       <span className="text-[9px] font-mono text-primary font-bold whitespace-nowrap">
                         {formatTime((timeSliderValue / 100) * matchDuration)}
@@ -634,7 +636,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         </div>
       </motion.div>
 
-      {/* Speed & Reaction Cards */}
+      {/* Speed & bounce-to-hit Cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4">
         <MetricCard
           icon={<Target className="w-5 h-5 text-primary" />}
@@ -647,10 +649,10 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         />
         <MetricCard
           icon={<Clock className="w-5 h-5 text-emerald-500" />}
-          label="Réaction"
-          value={reactionAvg}
-          subValue="Moyenne"
-          badge={{ text: reactionMin, label: 'Min' }}
+          label="Rebond → frappe"
+          value={bounceToHitAvg}
+          subValue="Délai moyen"
+          badge={{ text: bounceToHitMin, label: 'Min' }}
           color="emerald"
           infoKey="reaction_frappe"
         />
@@ -710,12 +712,12 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         const contact = enriched.contact_quality;
         const targeting = enriched.targeting;
         const teamRepeat = enriched.team_repeat;
-        const hasAny = (fhbh?.forehand_pct > 0) || (power?.avg_ratio > 0) || (contact?.total_analyzed > 0) || (targeting?.targets_pct && Object.keys(targeting.targets_pct).length > 0);
+        const hasAny = (fhbh?.forehand_pct ?? 0) > 0 || (power?.avg_ratio ?? 0) > 0 || (contact?.total_analyzed ?? 0) > 0 || Object.keys(targeting?.targets_pct ?? {}).length > 0;
         if (!hasAny) return null;
         return (
           <>
             {/* Forehand vs Backhand + Power Ratio */}
-            {(fhbh?.forehand_pct > 0 || power?.avg_ratio > 0) && (
+            {((fhbh?.forehand_pct ?? 0) > 0 || (power?.avg_ratio ?? 0) > 0) && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
                 className="bg-card text-card-foreground border border-border rounded-2xl shadow-sm overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-cyan-500 to-blue-600">
@@ -727,7 +729,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                 </div>
                 <div className="p-4 sm:p-5 space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {fhbh?.forehand_pct > 0 && (
+                  {(fhbh?.forehand_pct ?? 0) > 0 && (
                     <>
                       <div className="bg-primary/10 rounded-xl p-3 text-center">
                         <p className="text-xl font-extrabold text-primary">{fhbh.forehand_pct}%</p>
@@ -739,7 +741,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                       </div>
                     </>
                   )}
-                  {power?.avg_ratio > 0 && (
+                  {(power?.avg_ratio ?? 0) > 0 && (
                     <>
                       <div className="bg-orange-500/10 rounded-xl p-3 text-center">
                         <p className="text-xl font-extrabold text-orange-500">×{power.avg_ratio}</p>
@@ -763,7 +765,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
             )}
 
             {/* Contact Quality + Team Repeat */}
-            {(contact?.total_analyzed > 0 || teamRepeat?.count > 0) && (
+            {((contact?.total_analyzed ?? 0) > 0 || (teamRepeat?.count ?? 0) > 0) && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.35 }}
                 className="bg-card text-card-foreground border border-border rounded-2xl shadow-sm overflow-hidden">
                 <div className="flex items-center justify-between px-4 py-2.5 bg-gradient-to-r from-emerald-500 to-teal-600">
@@ -775,7 +777,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                 </div>
                 <div className="p-4 sm:p-5 space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {contact?.total_analyzed > 0 && (
+                  {(contact?.total_analyzed ?? 0) > 0 && (
                     <>
                       <div className="bg-cyan-500/10 rounded-xl p-3 text-center">
                         <p className="text-xl font-extrabold text-cyan-500">{contact.clean_hit_pct}%</p>
@@ -787,7 +789,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                       </div>
                     </>
                   )}
-                  {teamRepeat?.count > 0 && (
+                  {(teamRepeat?.count ?? 0) > 0 && (
                     <div className="bg-amber-500/10 rounded-xl p-3 text-center">
                       <p className="text-xl font-extrabold text-amber-500">{teamRepeat.count}</p>
                       <p className="text-[10px] text-muted-foreground font-semibold uppercase">Interceptions partenaire</p>
@@ -811,7 +813,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                 </div>
                 <div className="p-4 sm:p-5 space-y-4">
                 <div className="grid grid-cols-2 gap-3">
-                  {Object.entries(targeting.targets_pct).map(([opp, pct]: [string, any]) => (
+                  {Object.entries(targeting.targets_pct).map(([opp, pct]) => (
                     <div key={opp} className="bg-orange-500/10 rounded-xl p-3 text-center">
                       <p className="text-xl font-extrabold text-orange-500">{pct}%</p>
                       <p className="text-[10px] text-muted-foreground font-semibold uppercase">Vers Player {opp.replace('J', '')}</p>

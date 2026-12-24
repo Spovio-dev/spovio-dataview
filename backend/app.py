@@ -7,58 +7,57 @@ and serves them to the React frontend.
 Usage:
     python app.py                     # dev mode, port 5000
     python app.py --port 5001         # custom port
+    gunicorn -w 2 -b 0.0.0.0:$PORT app:app   # production
+
+Environment variables:
+    SPOVIO_DATA_DIR        where match folders live (default: backend/data)
+    SPOVIO_UPLOAD_TOKEN    if set, uploads and cache invalidation require
+                           "Authorization: Bearer <token>"
+    SPOVIO_MAX_UPLOAD_MB   max request size for uploads (default: 200)
+    SPOVIO_CACHE_SIZE      number of computed matches kept in memory (default: 16)
+    SPOVIO_CORS_ORIGINS    extra allowed origins, comma-separated
 """
 
 from __future__ import annotations
 
+import hmac
+import json
+import logging
 import math
 import os
+import re
 import stat
-import traceback
+import threading
+import time
+from collections import OrderedDict
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
 from flask import Flask, jsonify, request
 from flask_cors import CORS
+from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.utils import secure_filename
 
-from compute import compute_all, load_csvs
+from spovio_metrics import compute_all, detect_csv_files, load_csvs
+
+logger = logging.getLogger("spovio")
 
 # ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
 BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
-DATA_DIR.mkdir(exist_ok=True)
+DATA_DIR = Path(os.environ.get("SPOVIO_DATA_DIR", BASE_DIR / "data")).resolve()
+DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-app = Flask(__name__)
-CORS(app, resources={r"/api/*": {"origins": [
-    "http://localhost:8080", "http://127.0.0.1:8080",
-    "http://localhost:5173", "http://127.0.0.1:5173",
-]}})
+MAX_UPLOAD_MB = int(os.environ.get("SPOVIO_MAX_UPLOAD_MB", "200"))
+CACHE_SIZE = max(1, int(os.environ.get("SPOVIO_CACHE_SIZE", "16")))
 
+# Match ids become folder names: letters, digits, "-" and "_" only.
+MATCH_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 
-def _sanitize(obj):
-    """Recursively convert numpy types to Python native for JSON serialization."""
-    if isinstance(obj, dict):
-        return {k: _sanitize(v) for k, v in obj.items()}
-    if isinstance(obj, (list, tuple)):
-        return [_sanitize(v) for v in obj]
-    if isinstance(obj, (np.integer,)):
-        return int(obj)
-    if isinstance(obj, (np.floating,)):
-        v = float(obj)
-        return v if math.isfinite(v) else None
-    if isinstance(obj, np.ndarray):
-        return _sanitize(obj.tolist())
-    if isinstance(obj, np.bool_):
-        return bool(obj)
-    return obj
-
-# Cache for computed results (match_id -> dict)
-_cache: dict[str, dict] = {}
-
-# Expected CSV file prefixes
+# CSV types the pipeline produces; a form field with one of these names is
+# saved under that canonical name (curl: -F "players_frames=@file.csv").
 CSV_NAMES = [
     "players_frames",
     "hits_events",
@@ -71,7 +70,41 @@ CSV_NAMES = [
     "player_hand",
     "players_stats",
     "serves_selected",
+    "serves_all",
 ]
+REQUIRED_CSV = ("players_frames", "hits_events")
+
+_default_origins = [
+    "http://localhost:8080", "http://127.0.0.1:8080",
+    "http://localhost:5173", "http://127.0.0.1:5173",
+]
+_extra_origins = [o.strip() for o in os.environ.get("SPOVIO_CORS_ORIGINS", "").split(",") if o.strip()]
+
+app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+CORS(app, resources={r"/api/*": {"origins": _default_origins + _extra_origins}})
+
+
+class InvalidMatchId(ValueError):
+    pass
+
+
+def _sanitize(obj):
+    """Recursively convert numpy types to Python native for JSON serialization."""
+    if isinstance(obj, dict):
+        return {k: _sanitize(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [_sanitize(v) for v in obj]
+    if isinstance(obj, (np.integer,)):
+        return int(obj)
+    if isinstance(obj, (float, np.floating)):
+        v = float(obj)
+        return v if math.isfinite(v) else None
+    if isinstance(obj, np.ndarray):
+        return _sanitize(obj.tolist())
+    if isinstance(obj, np.bool_):
+        return bool(obj)
+    return obj
 
 
 # ---------------------------------------------------------------------------
@@ -79,51 +112,113 @@ CSV_NAMES = [
 # ---------------------------------------------------------------------------
 
 def _get_match_dir(match_id: str) -> Path:
-    """Return path to match data directory, sanitizing the id."""
-    safe = "".join(c for c in match_id if c.isalnum() or c in "-_.")
-    return DATA_DIR / safe
+    """Folder of a match. Raises InvalidMatchId for anything but a plain name."""
+    if not isinstance(match_id, str) or not MATCH_ID_RE.fullmatch(match_id):
+        raise InvalidMatchId(match_id)
+    path = (DATA_DIR / match_id).resolve()
+    if path.parent != DATA_DIR:
+        raise InvalidMatchId(match_id)
+    return path
 
 
-def _compute_match(match_id: str) -> dict:
-    """Load CSVs and compute analytics for a match. Uses cache."""
-    if match_id in _cache:
-        return _cache[match_id]
+def _upload_token() -> str | None:
+    return os.environ.get("SPOVIO_UPLOAD_TOKEN") or None
+
+
+def _check_token():
+    """None when the request may modify data, else an error response."""
+    expected = _upload_token()
+    if expected is None:
+        return None
+    header = request.headers.get("Authorization", "")
+    supplied = header[7:] if header.startswith("Bearer ") else ""
+    if supplied and hmac.compare_digest(supplied.encode(), expected.encode()):
+        return None
+    return jsonify({"error": "Clé d'upload manquante ou invalide", "code": "unauthorized"}), 401
+
+
+def _invalid_id_response(match_id: str):
+    return jsonify({
+        "error": "Identifiant de match invalide (lettres, chiffres, - et _ uniquement, 64 max)",
+        "code": "invalid_match_id",
+        "match_id": match_id,
+    }), 400
+
+
+# Computed results, most recently used last; bounded so memory stays flat.
+_cache: OrderedDict[str, dict] = OrderedDict()
+_cache_lock = threading.Lock()
+_compute_locks: dict[str, threading.Lock] = {}
+
+
+def _cache_get(match_id: str) -> dict | None:
+    with _cache_lock:
+        result = _cache.get(match_id)
+        if result is not None:
+            _cache.move_to_end(match_id)
+        return result
+
+
+def _cache_put(match_id: str, result: dict) -> None:
+    with _cache_lock:
+        _cache[match_id] = result
+        _cache.move_to_end(match_id)
+        while len(_cache) > CACHE_SIZE:
+            _cache.popitem(last=False)
+
+
+def _invalidate_cache(match_id: str) -> None:
+    with _cache_lock:
+        _cache.pop(match_id, None)
+
+
+def _compute_match(match_id: str) -> dict | None:
+    """Load CSVs and compute analytics for a match (cached, one computation at a time per match)."""
+    cached = _cache_get(match_id)
+    if cached is not None:
+        return cached
 
     match_dir = _get_match_dir(match_id)
-    if not match_dir.exists():
-        return None
+    with _cache_lock:
+        lock = _compute_locks.setdefault(match_id, threading.Lock())
+    with lock:
+        cached = _cache_get(match_id)  # computed by another request meanwhile
+        if cached is not None:
+            return cached
+        if not match_dir.is_dir():
+            return None
 
-    csvs = load_csvs(str(match_dir))
-    result = compute_all(csvs)
+        result = compute_all(load_csvs(str(match_dir)))
+        result["analytics"]["match_id"] = match_id
 
-    # Stamp match_id
-    result["analytics"]["match_id"] = match_id
+        # Optional meta.json for venue/date/court
+        meta_path = match_dir / "meta.json"
+        if meta_path.exists():
+            try:
+                with open(meta_path, encoding="utf-8") as f:
+                    meta = json.load(f)
+                for key in ("date", "venue", "court"):
+                    if key in meta:
+                        result["analytics"][key] = meta[key]
+            except (OSError, ValueError):
+                logger.warning("Ignoring unreadable %s", meta_path)
 
-    # Load optional meta.json for venue/date/court
-    import json
-    from datetime import datetime
-    meta_path = match_dir / "meta.json"
-    if meta_path.exists():
-        with open(meta_path, encoding="utf-8") as f:
-            meta = json.load(f)
-        for key in ("date", "venue", "court"):
-            if key in meta:
-                result["analytics"][key] = meta[key]
+        # If date still empty, derive it from the CSV modification time
+        if not result["analytics"].get("date"):
+            csv_file = match_dir / "players_frames.csv"
+            if csv_file.exists():
+                mtime = csv_file.stat().st_mtime
+                result["analytics"]["date"] = datetime.fromtimestamp(mtime).strftime("%Y-%m-%d")
 
-    # If date still empty, derive from CSV file modification time
-    if not result["analytics"].get("date"):
-        csv_file = match_dir / "players_frames.csv"
-        if csv_file.exists():
-            mtime = csv_file.stat().st_mtime
-            result["analytics"]["date"] = datetime.fromtimestamp(mtime).strftime("%Y-%m-%d")
-
-    result = _sanitize(result)
-    _cache[match_id] = result
-    return result
+        result = _sanitize(result)
+        _cache_put(match_id, result)
+        return result
 
 
-def _invalidate_cache(match_id: str):
-    _cache.pop(match_id, None)
+def _remove_csvs(match_dir: Path) -> None:
+    for old in match_dir.glob("*.csv"):
+        old.chmod(stat.S_IWRITE | stat.S_IREAD)  # read-only files on Windows
+        old.unlink()
 
 
 # ---------------------------------------------------------------------------
@@ -132,128 +227,157 @@ def _invalidate_cache(match_id: str):
 
 @app.route("/api/analytics/match/<match_id>", methods=["GET"])
 def get_match_analytics(match_id: str):
-    """
-    GET /api/analytics/match/<match_id>
-
-    Returns ALL computed analytics for the match, structured by tab.
-    This is the main endpoint consumed by the React frontend.
-    """
+    """Returns ALL computed analytics for the match, structured by tab."""
     try:
         result = _compute_match(match_id)
-        if result is None:
-            return jsonify({"error": f"Match '{match_id}' not found"}), 404
-        return jsonify(result)
-    except Exception as e:
-        traceback.print_exc()
-        return jsonify({"error": str(e)}), 500
+    except InvalidMatchId:
+        return _invalid_id_response(match_id)
+    except Exception:
+        logger.exception("Analytics computation failed for %s", match_id)
+        return jsonify({"error": "Le calcul des statistiques a échoué"}), 500
+    if result is None:
+        return jsonify({"error": f"Match '{match_id}' introuvable"}), 404
+    return jsonify(result)
 
 
 @app.route("/api/videos/<match_id>", methods=["GET"])
 def get_video(match_id: str):
-    """
-    GET /api/videos/<match_id>
-
-    Returns video metadata for the match.
-    The frontend calls this to get title, court, date, etc.
-    """
+    """Video/match metadata (title, court, date, players)."""
     try:
         result = _compute_match(match_id)
-        if result is None:
-            return jsonify({"error": "Not found"}), 404
+    except InvalidMatchId:
+        return _invalid_id_response(match_id)
+    except Exception:
+        logger.exception("Metadata computation failed for %s", match_id)
+        return jsonify({"error": "Le calcul des statistiques a échoué"}), 500
+    if result is None:
+        return jsonify({"error": "Not found"}), 404
 
-        analytics = result.get("analytics", {})
-        players_data = result.get("players", [])
+    analytics = result.get("analytics", {})
+    match_players = [
+        {"player_slot": p["player_slot"], "player_name": p["player_name"]}
+        for p in result.get("players", [])
+    ]
+    date = analytics.get("date", "")
+    venue = analytics.get("venue", "")
+    court = analytics.get("court", "")
+    parts = [p for p in [date, venue, court] if p]
+    title = " / ".join(parts) if parts else match_id
 
-        match_players = []
-        for p in players_data:
-            match_players.append({
-                "player_slot": p["player_slot"],
-                "player_name": p["player_name"],
-            })
-
-        date = analytics.get("date", "")
-        venue = analytics.get("venue", "")
-        court = analytics.get("court", "")
-        parts = [p for p in [date, venue, court] if p]
-        title = " / ".join(parts) if parts else match_id
-
-        return jsonify({
-            "id": match_id,
-            "title": title,
-            "court_name": court or match_id,
-            "venue": venue,
-            "date": date,
-            "recorded_at": analytics.get("date", ""),
-            "duration_seconds": analytics.get("duration_s", 0),
-            "duration": analytics.get("duration_s", 0),
-            "sport": "padel",
-            "status": "analyzed",
-            "match_players": match_players,
-            "video_url": None,
-            "thumbnail_url": None,
-        })
-    except Exception as e:
-        traceback.print_exc()
-        return jsonify({"error": str(e)}), 500
+    return jsonify({
+        "id": match_id,
+        "title": title,
+        "court_name": court or match_id,
+        "venue": venue,
+        "date": date,
+        "recorded_at": analytics.get("date", ""),
+        "duration_seconds": analytics.get("duration_s", 0),
+        "duration": analytics.get("duration_s", 0),
+        "sport": "padel",
+        "status": "analyzed",
+        "match_players": match_players,
+        "video_url": None,
+        "thumbnail_url": None,
+    })
 
 
 @app.route("/api/match/upload", methods=["POST"])
 def upload_match():
     """
-    POST /api/match/upload
+    POST /api/match/upload  (multipart/form-data)
 
-    Upload CSV files for a new match.
-    Expects multipart form data with:
-      - match_id: string (optional, defaults to 'demo-match')
-      - files: 1-6 CSV files
+      - match_id:  optional, generated when empty
+      - overwrite: "1" to replace the CSVs of an existing match
+      - files:     the CSV files (any field name; a field named after a CSV
+                   type, e.g. "players_frames", saves the file under that name)
 
-    Files are saved to backend/data/<match_id>/
+    The server detects each file's type (name, then columns) and returns
+    what it found.  Requires the upload token when SPOVIO_UPLOAD_TOKEN is set.
     """
+    denied = _check_token()
+    if denied:
+        return denied
+
+    match_id = (request.form.get("match_id") or "").strip() or f"match-{int(time.time() * 1000)}"
     try:
-        match_id = request.form.get("match_id", "demo-match")
         match_dir = _get_match_dir(match_id)
-        match_dir.mkdir(parents=True, exist_ok=True)
+    except InvalidMatchId:
+        return _invalid_id_response(match_id)
 
-        saved = []
-        for key in request.files:
-            f = request.files[key]
-            # Use the form key as canonical name if it matches a known CSV
-            if key in CSV_NAMES:
-                save_name = f"{key}.csv"
-            else:
-                save_name = secure_filename(f.filename or "")
-            if save_name and save_name.endswith(".csv"):
-                dest = match_dir / save_name
-                if dest.exists():
-                    dest.chmod(stat.S_IWRITE | stat.S_IREAD)
-                    dest.unlink()
-                f.save(str(dest))
-                saved.append(save_name)
+    overwrite = request.form.get("overwrite", "").lower() in ("1", "true", "yes")
+    exists = match_dir.is_dir() and any(match_dir.glob("*.csv"))
+    if exists and not overwrite:
+        return jsonify({
+            "error": f"Le match '{match_id}' existe déjà",
+            "code": "match_exists",
+            "match_id": match_id,
+        }), 409
 
-        _invalidate_cache(match_id)
+    uploads = [(key, f) for key in request.files for f in request.files.getlist(key)]
+    accepted, rejected = [], []
+    for key, f in uploads:
+        if key in CSV_NAMES:
+            name = f"{key}.csv"
+        else:
+            name = secure_filename(f.filename or "")
+        if not name.lower().endswith(".csv"):
+            rejected.append(f.filename or key)
+            continue
+        accepted.append((name, f))
+    if not accepted:
+        return jsonify({"error": "Aucun fichier CSV reçu", "files_rejected": rejected}), 400
 
+    match_dir.mkdir(parents=True, exist_ok=True)
+    if exists:
+        _remove_csvs(match_dir)  # replace the whole match, no stale files
+
+    saved: list[str] = []
+    for name, f in accepted:
+        stem, n = name[:-4], 1
+        while name in saved:  # two uploads with the same sanitized name
+            n += 1
+            name = f"{stem}_{n}.csv"
+        f.save(str(match_dir / name))
+        saved.append(name)
+
+    _invalidate_cache(match_id)
+    detected = {k: (Path(v).name if v else None) for k, v in detect_csv_files(str(match_dir)).items()}
+    missing = [k for k in REQUIRED_CSV if detected.get(k) is None]
+
+    status, player_count = "ok", 0
+    if missing:
+        status = "error: fichiers requis manquants : " + ", ".join(missing)
+    else:
         try:
             result = _compute_match(match_id)
-            status = "ok"
             player_count = len(result.get("players", [])) if result else 0
-        except Exception as e:
-            status = f"warning: {e}"
-            player_count = 0
+        except ValueError as e:  # our own validation messages are safe to show
+            status = f"error: {e}"
+        except Exception:
+            logger.exception("Computation failed after upload of %s", match_id)
+            status = "error: le calcul des statistiques a échoué"
 
-        return jsonify({
-            "match_id": match_id,
-            "files_saved": saved,
-            "status": status,
-            "players_detected": player_count,
-        })
-    except Exception as e:
-        traceback.print_exc()
-        return jsonify({"error": str(e)}), 500
+    return jsonify({
+        "match_id": match_id,
+        "files_saved": saved,
+        "files_rejected": rejected,
+        "detected": detected,
+        "missing_required": missing,
+        "status": status,
+        "players_detected": player_count,
+    })
 
 
 @app.route("/api/match/<match_id>/invalidate", methods=["POST"])
 def invalidate_match(match_id: str):
     """Force recomputation of a match."""
+    denied = _check_token()
+    if denied:
+        return denied
+    try:
+        _get_match_dir(match_id)
+    except InvalidMatchId:
+        return _invalid_id_response(match_id)
     _invalidate_cache(match_id)
     return jsonify({"status": "cache invalidated", "match_id": match_id})
 
@@ -262,48 +386,47 @@ def invalidate_match(match_id: str):
 def list_matches():
     """List all available matches."""
     matches = []
-    if DATA_DIR.exists():
-        for d in sorted(DATA_DIR.iterdir()):
-            if d.is_dir():
-                csv_count = len(list(d.glob("*.csv")))
-                matches.append({
-                    "match_id": d.name,
-                    "csv_count": csv_count,
-                    "computed": d.name in _cache,
-                })
+    for d in sorted(DATA_DIR.iterdir()):
+        if d.is_dir() and MATCH_ID_RE.fullmatch(d.name):
+            matches.append({
+                "match_id": d.name,
+                "csv_count": len(list(d.glob("*.csv"))),
+                "computed": _cache_get(d.name) is not None,
+            })
     return jsonify({"matches": matches})
 
 
 @app.route("/api/analytics/player/evolution", methods=["GET"])
 def get_player_evolution():
-    """
-    GET /api/analytics/player/evolution
-
-    Returns progression data across matches (placeholder — no historical data yet).
-    """
+    """Progression data across matches (placeholder — no historical data yet)."""
     return jsonify({"data": {"evolution": None, "message": "Historical data not available yet"}})
 
 
+@app.errorhandler(RequestEntityTooLarge)
+def too_large(_e):
+    return jsonify({"error": f"Fichiers trop volumineux (maximum {MAX_UPLOAD_MB} Mo)"}), 413
+
+
 # ---------------------------------------------------------------------------
-# Health / debug
+# Health
 # ---------------------------------------------------------------------------
 
 @app.route("/api/health", methods=["GET"])
 def health():
     return jsonify({
         "status": "ok",
-        "data_dir": str(DATA_DIR),
-        "matches": len(list(DATA_DIR.iterdir())) if DATA_DIR.exists() else 0,
+        "matches": sum(1 for d in DATA_DIR.iterdir() if d.is_dir()),
     })
 
 
 # ---------------------------------------------------------------------------
-# Main
+# Main (development server)
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
     import argparse
 
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     parser = argparse.ArgumentParser(description="SPOVIO Backend")
     parser.add_argument("--port", type=int, default=5000)
     parser.add_argument("--host", default="127.0.0.1")
@@ -313,13 +436,14 @@ if __name__ == "__main__":
     print(f"SPOVIO Backend starting on http://{args.host}:{args.port}")
     print(f"Data directory: {DATA_DIR}")
     print(f"Matches available: {[d.name for d in DATA_DIR.iterdir() if d.is_dir()]}")
+    print(f"Upload token: {'required' if _upload_token() else 'not set (uploads open)'}")
     print()
     print("Endpoints:")
-    print(f"  GET  /api/analytics/match/<id>  — full analytics")
-    print(f"  GET  /api/videos/<id>           — video metadata")
-    print(f"  POST /api/match/upload           — upload CSVs")
-    print(f"  GET  /api/matches                — list matches")
-    print(f"  GET  /api/health                 — health check")
+    print("  GET  /api/analytics/match/<id>  — full analytics")
+    print("  GET  /api/videos/<id>           — video metadata")
+    print("  POST /api/match/upload           — upload CSVs")
+    print("  GET  /api/matches                — list matches")
+    print("  GET  /api/health                 — health check")
     print()
 
     app.run(host=args.host, port=args.port, debug=args.debug)

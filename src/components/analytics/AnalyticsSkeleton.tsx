@@ -25,7 +25,7 @@ function SkeletonCard({ children, delay = 0 }: { children: React.ReactNode; dela
 
 export function AnalyticsSkeleton() {
   return (
-    <div className="min-h-screen bg-background text-foreground pt-24 sm:pt-28 pb-12">
+    <div className="min-h-screen bg-background text-foreground pt-32 sm:pt-28 pb-12">
       {/* Header skeleton */}
       <div className="fixed top-0 left-0 right-0 z-50 bg-background/95 backdrop-blur-sm border-b border-border">
         <div className="max-w-7xl mx-auto px-4 py-3">

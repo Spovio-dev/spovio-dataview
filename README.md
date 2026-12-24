@@ -1,201 +1,79 @@
-# MySmash - Plateforme de Capture Vidéo Intelligente pour le Padel
+# Spovio DataView — Analytics de matchs de padel
 
-MySmash est une application web moderne permettant aux joueurs de padel d'enregistrer, analyser et partager leurs matchs avec des fonctionnalités d'intelligence artificielle.
+Application web qui transforme les CSV produits par le pipeline IA Spovio
+(positions des joueurs, frappes, rebonds…) en statistiques de match :
+position, intensité, frappes, contribution, service/retour, équipe et résumé.
 
-## 🎯 Fonctionnalités Principales
+- **Frontend** : React 18 + TypeScript (strict), Vite, Tailwind, React Query, Recharts, Framer Motion
+- **Backend** : Flask + pandas/numpy (`backend/`, voir [backend/README.md](backend/README.md))
+- **Fonction Vercel** : `api/interest.ts` (formulaire d'intérêt, Postgres)
 
-### 📹 Gestion des Vidéos
-- **Enregistrement de matchs** - Démarrez et arrêtez des enregistrements via QR code ou interface
-- **Bibliothèque vidéo** - Consultez toutes vos vidéos avec aperçus et métadonnées
-- **Téléchargement** - Téléchargez vos vidéos pour les conserver localement
-- **Partage** - Partagez vos meilleurs moments avec d'autres joueurs
+## Démarrage en local
 
-### ✂️ Création de Clips
-- **Éditeur de clips** - Créez des clips de vos meilleurs moments
-- **Timeline interactive** - Sélectionnez précisément le moment à extraire
-- **Aperçu en temps réel** - Visualisez votre clip avant de l'enregistrer
-- **Bibliothèque de clips** - Gérez tous vos clips dans une interface dédiée
-
-### 💳 Système de Crédits
-- **Packages de crédits** - 1, 5, 10, ou 25 crédits
-- **Paiement sécurisé** - Intégration Konnect / Carte bancaire / Flouci
-- **Historique** - Suivez vos achats et consommation de crédits
-- **Crédit de bienvenue** - Crédits gratuits à l'inscription
-
-### 💬 Support Client
-- **Système de tickets** - Contactez l'équipe support
-- **Upload d'images** - Joignez des captures d'écran (max 3 images, 5MB)
-- **Suivi des demandes** - Consultez l'historique et les réponses admin
-- **Niveaux de priorité** - Basse, Moyenne, Haute
-
-### 👤 Profil Utilisateur
-- **Gestion du profil** - Modifiez nom, email, téléphone
-- **Changement de mot de passe** - Sécurité renforcée
-- **Avatar personnalisé** - Ajoutez votre photo de profil
-- **Synchronisation API** - Données en temps réel depuis le backend
-
-## 🛠️ Technologies Utilisées
-
-### Frontend
-- **React 18** - Bibliothèque UI moderne
-- **TypeScript** - Typage statique pour plus de robustesse
-- **Vite** - Build tool ultra-rapide
-- **TailwindCSS** - Framework CSS utilitaire
-- **Shadcn/ui** - Composants UI réutilisables
-- **Framer Motion** - Animations fluides
-- **React Router** - Navigation côté client
-- **Axios** - Client HTTP
-
-### State Management & Auth
-- **Context API** - Gestion d'état globale
-- **AuthContext** - Authentification centralisée
-- **JWT** - Tokens d'authentification sécurisés
-
-### UI/UX
-- **Design System** - Palette de couleurs cohérente
-- **Glassmorphism** - Effets de verre moderne
-- **Responsive** - Adaptation mobile/tablette/desktop
-- **Dark Mode** - Thème sombre par défaut
-- **Animations** - Transitions et micro-interactions
-
-## 🚀 Installation
-
-### Prérequis
-- Node.js 18+ 
-- npm ou pnpm
-- Backend MySmash en cours d'exécution
-
-### Installation des dépendances
 ```bash
+# 1. Backend (port 5000)
+cd backend
+pip install -r requirements.txt
+python app.py
+
+# 2. Frontend (port 8080), dans un autre terminal
 npm install
-```
-
-### Configuration
-Créez un fichier `.env` à la racine :
-```env
-VITE_API_URL=http://localhost:5000
-```
-
-### Démarrage en développement
-```bash
 npm run dev
 ```
 
-L'application sera disponible sur `http://localhost:8080`
+Ouvrez `http://localhost:8080/upload`, importez les CSV d'un match puis
+« Voir les Analytics ». En développement, Vite redirige `/api` vers le backend.
 
-### Build de production
-```bash
-npm run build
-```
+## Scripts
 
-Les fichiers de production seront dans le dossier `dist/`
+| Commande | Rôle |
+|----------|------|
+| `npm run dev` | Serveur de développement |
+| `npm run build` | Build de production (`dist/`) |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | Vérification TypeScript (app + config Vite) |
+| `cd backend && python -m pytest -q` | Tests backend |
 
-## 📁 Structure du Projet
+## Configuration
+
+Frontend (`.env`, voir `.env.example`) :
+
+| Variable | Rôle |
+|----------|------|
+| `VITE_API_URL` | URL de l'API. Laisser vide pour utiliser `/api` (proxy Vite en dev, rewrite `vercel.json` en production). |
+| `VITE_DEV_API_TARGET` | Cible du proxy Vite en dev (défaut `http://127.0.0.1:5000`). |
+
+Fonction `api/interest.ts` (variables Vercel) :
+
+| Variable | Rôle |
+|----------|------|
+| `POSTGRES_URL` | Base Postgres (`@vercel/postgres`) |
+| `INTEREST_ADMIN_TOKEN` | Requis pour lire la liste (`GET`, `Authorization: Bearer …`). Sans lui, la lecture est refusée. |
+| `INTEREST_ALLOWED_ORIGIN` | Origine CORS autorisée (défaut `*`) |
+
+Backend : voir [backend/README.md](backend/README.md) (notamment
+`SPOVIO_UPLOAD_TOKEN`, à définir en production ; la page d'upload propose un
+champ « Clé d'upload » quand le serveur l'exige).
+
+## Structure
 
 ```
 src/
-├── components/         # Composants réutilisables
-│   ├── dashboard/     # Composants du dashboard
-│   ├── support/       # Composants du support
-│   └── ui/            # Composants UI de base
-├── contexts/          # Contexts React (Auth, etc.)
-├── hooks/             # Custom hooks
-├── lib/               # Utilitaires et configurations
-│   └── api.ts         # Client API centralisé
-├── pages/             # Pages de l'application
-│   ├── Dashboard.tsx  # Page d'accueil
-│   ├── MyClips.tsx    # Gestion des clips
-│   ├── Credits.tsx    # Achat de crédits
-│   ├── Support.tsx    # Support client
-│   └── Profile.tsx    # Profil utilisateur
-└── main.tsx           # Point d'entrée
+├── pages/              CsvUpload (import), MatchAnalytics (tableau de bord), NotFound
+├── components/
+│   ├── analytics/      en-tête, sélecteur de joueur, heatmap, jauges, onglets (tabs/)
+│   └── ui/             toasts et tooltips (shadcn)
+├── lib/api.ts          client HTTP typé
+└── types/analytics.ts  forme exacte de la réponse du backend
+backend/                API Flask + moteur de calcul (spovio_metrics/)
+api/interest.ts         fonction serverless Vercel
 ```
 
-## 🔐 Authentification
+## Déploiement
 
-L'application utilise un système d'authentification complet :
-- **Inscription** - Création de compte joueur/club
-- **Connexion** - Email + mot de passe
-- **JWT** - Tokens stockés en localStorage
-- **Routes protégées** - Redirection automatique si non connecté
-- **Refresh user** - Mise à jour automatique des données
-
-## 🎨 Design System
-
-### Palette de Couleurs
-- **Primary** - Bleu cyan (#00D9FF)
-- **Accent** - Vert néon (#00FF94)  
-- **Background** - Noir profond (#0A0A0F)
-- **Card** - Gris foncé (#1A1A24)
-
-### Typographie
-- **Orbitron** - Titres et éléments importants
-- **Inter** - Corps de texte
-
-### Composants Personnalisés
-- Buttons avec effet néon
-- Cards avec glassmorphism
-- Inputs avec bordures animées
-- Modals avec backdrop blur
-
-## 📡 API Integration
-
-Toutes les requêtes API passent par `/src/lib/api.ts` :
-
-```typescript
-import api from '@/lib/api';
-
-// Exemple d'utilisation
-const videos = await api.videoService.getMyVideos();
-const clips = await api.clipService.getMyClips();
-```
-
-### Services Disponibles
-- `authService` - Authentification
-- `videoService` - Gestion vidéos
-- `clipService` - Gestion clips
-- `recordingService` - Enregistrements
-- `clubService` - Gestion clubs
-- `supportService` - Support client
-
-## 🐛 Corrections Récentes
-
-### UTF-8 Encoding
-- ✅ Correction affichage accents français
-- ✅ Configuration backend `charset=utf-8`
-- ✅ Conversion fichiers source en UTF-8
-
-### Fonctionnalités
-- ✅ Bouton play MyClips fonctionnel
-- ✅ Format durée vidéo (mm:ss)
-- ✅ Profil connecté à l'API
-- ✅ Support avec upload d'images
-- ✅ Nom utilisateur dynamique
-
-## 📝 Contribution
-
-Pour contribuer au projet :
-1. Fork le repository
-2. Créez une branche feature (`git checkout -b feature/AmazingFeature`)
-3. Commit vos changements (`git commit -m 'Add AmazingFeature'`)
-4. Push vers la branche (`git push origin feature/AmazingFeature`)
-5. Ouvrez une Pull Request
-
-## 📄 Licence
-
-Ce projet est propriétaire. Tous droits réservés.
-
-## 👥 Équipe
-
-Développé par l'équipe MySmash pour révolutionner l'expérience du padel.
-
-## 🔗 Liens Utiles
-
-- **Backend Repository** - [wael22/Spovio-backend](https://github.com/wael22/Spovio-backend)
-- **Documentation API** - Disponible via Swagger sur le backend
-- **Support** - Utilisez le système de support intégré
-
----
-
-**Version:** 1.0.0  
-**Dernière mise à jour:** Janvier 2026
+- **Vercel** (CI `.github/workflows/deploy-frontend.yml`) : lint, typecheck,
+  build et tests backend, puis déploiement sur `main`. `vercel.json` redirige
+  `/api/*` vers le backend (`https://api.spovio.net`).
+- **Docker** (`Dockerfile` + `nginx.conf`) : nginx sert le build et redirige
+  `/api` vers le service `demo-backend:5000` ; `--build-arg VITE_API_URL=…`
+  seulement si l'API est ailleurs.
