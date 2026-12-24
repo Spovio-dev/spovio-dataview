@@ -5,10 +5,11 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .common import _distance_m, _fmt_time_tick
+from .common import _distance_m, _fmt_time_tick, _pct_parts
 from .constants import (
-    BACK_ZONE_M, NET_Y, NET_ZONE_M, PARTNER_DIST_MAX, PARTNER_DIST_MIN, SPRINT_SPEED_THRESHOLD, TEAM_PLAYERS,
+    BACK_ZONE_M, EFFORT_SPRINT_PRIOR, NET_Y, NET_ZONE_M, PARTNER_DIST_MAX, PARTNER_DIST_MIN, TEAM_PLAYERS,
 )
+from .intensity import _detect_sprints
 
 
 def compute_team(
@@ -129,23 +130,33 @@ def _effort_split(
     in_rally_mask = hits.get("in_rally", True)
     s1 = len(hits[(hits["event"] == "player_hit") & (hits["player"] == p1) & (in_rally_mask == True)])  # noqa: E712
     s2 = len(hits[(hits["event"] == "player_hit") & (hits["player"] == p2) & (in_rally_mask == True)])  # noqa: E712
-    total_s = s1 + s2 or 1
-    frappes = {p1: round(s1 / total_s * 100), p2: round(s2 / total_s * 100)}
+    frappes = _pct_parts({p1: s1, p2: s2})
 
     # Distance
     d1 = _distance_m(pf[pf["player"] == p1])
     d2 = _distance_m(pf[pf["player"] == p2])
-    total_d = d1 + d2 or 1
-    distance = {p1: round(d1 / total_d * 100), p2: round(d2 / total_d * 100)}
+    distance = _pct_parts({p1: d1, p2: d2})
 
-    # Sprints (simplified — count frames above threshold)
-    sp1 = (pf.loc[pf["player"] == p1, "speed_ms"].fillna(0) > SPRINT_SPEED_THRESHOLD).sum()
-    sp2 = (pf.loc[pf["player"] == p2, "speed_ms"].fillna(0) > SPRINT_SPEED_THRESHOLD).sum()
-    total_sp = sp1 + sp2 or 1
-    sprints = {p1: round(sp1 / total_sp * 100), p2: round(sp2 / total_sp * 100)}
+    # Sprints: the same sprints as the Intensity tab (smoothed speed, at least
+    # SPRINT_MIN_FRAMES above the threshold), not frames above the threshold
+    sp1 = _detect_sprints(pf[pf["player"] == p1])["count"]
+    sp2 = _detect_sprints(pf[pf["player"] == p2])["count"]
+    sprints = _pct_parts({p1: sp1, p2: sp2})
 
-    # Overall
-    overall_1 = round((frappes[p1] + distance[p1] + sprints[p1]) / 3)
+    # Overall: mean of the shares.  A share of no shots or no distance
+    # (0 vs 0 counts as 0 % for both) is left out.  The sprint share is
+    # always counted, pulled towards 50/50 by EFFORT_SPRINT_PRIOR sprints
+    # added to each partner: no sprint gives 50/50, a handful (1 vs 0) shows
+    # no real imbalance, many keep their weight, and one more sprint never
+    # lowers a player's share.
+    parts = []
+    if s1 + s2 > 0:
+        parts.append(frappes[p1])
+    if d1 + d2 > 0:
+        parts.append(distance[p1])
+    k = EFFORT_SPRINT_PRIOR
+    parts.append((sp1 + k) / (sp1 + sp2 + 2 * k) * 100)
+    overall_1 = round(sum(parts) / len(parts))
     overall_2 = 100 - overall_1
 
     return {

@@ -13,6 +13,9 @@ PLAYER_SLOT = {"J1": 1, "J2": 2, "J3": 3, "J4": 4}
 # Sprint detection
 SPRINT_SPEED_THRESHOLD = 2.5  # m/s  (~9 km/h) — padel has short bursts
 SPRINT_MIN_FRAMES = 8  # 0.32 s
+# Sprints added to each partner before the sprint share enters the effort split
+# (few sprints give no real imbalance, see team._effort_split)
+EFFORT_SPRINT_PRIOR = 5
 # Intensity buckets (m/s)
 INTENSITY_LOW = 1.5
 INTENSITY_HIGH = 3.5

@@ -117,8 +117,10 @@ def _detect_sprints(pdf: pd.DataFrame) -> dict:
     A tracking gap longer than MAX_GAP_FRAMES splits a sequence, and distances
     use the time actually covered by each row.
     """
-    speeds = pdf["speed_ms"].fillna(0.0).to_numpy(dtype=float)
-    smooth = _smoothed_speed(pdf["speed_ms"])  # same max speed as the Position tab
+    # Detected, measured and capped on the smoothed speed (same one as the
+    # Position tab's max speed): a one-frame tracking jump is not a sprint.
+    smooth = _smoothed_speed(pdf["speed_ms"])
+    speeds = np.nan_to_num(smooth, nan=0.0)
     frames = pd.to_numeric(pdf["frame"], errors="coerce").to_numpy(dtype=float)
     dt = _frame_dt(frames)
     gap_break = np.zeros(len(speeds), dtype=bool)

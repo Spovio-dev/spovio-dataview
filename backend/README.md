@@ -120,8 +120,22 @@ curl -X POST http://127.0.0.1:5000/api/match/upload \
 - Serve and return counts are built from the rally outcomes, so the serves of
   the two partners add up to the team's serve points.
 - Effective time is the ball in play: each rally from its serve to 2 s after
-  its last hit. The max speed and the sprint max speed use the same speed,
-  smoothed over 5 frames (tracking spikes removed).
+  its last hit. The max speed and the sprints (detection, distance and max
+  speed) use the same speed, smoothed over 5 frames: a one-frame tracking jump
+  is not a sprint, and a one-frame dip does not cut a real one in two.
+- Values about the court are read as the player sees it, whichever end he is
+  at: coverage folds his positions into his own half, and the shot direction
+  (drive / centre / backhand side) mirrors x for a hitter in the far half. The
+  landing dots stay where the ball landed.
+- The targeting score only counts balls landing in the opponents' half.
+- The Team tab's sprints are the Intensity tab's sprints. The effort split is
+  the mean of the shares of shots, distance and sprints. A share of no shots or
+  no distance is left out. The sprint share always counts, pulled towards 50/50
+  by `EFFORT_SPRINT_PRIOR` sprints added to each partner: no sprint is 50/50,
+  1 sprint vs 0 is no real imbalance, and one more sprint never lowers a
+  player's share. The displayed sprint shares stay the real counts.
+- `compute_all(...)["points"]` lists each point as the score counts it;
+  `ground_truth/` compares it with a score annotated from the video.
 - Displayed shares use largest-remainder rounding, so they sum to 100.
 
 ## Code layout

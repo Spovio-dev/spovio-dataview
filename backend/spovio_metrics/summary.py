@@ -7,7 +7,7 @@ import math
 import numpy as np
 import pandas as pd
 
-from .common import _opponent, _safe_float
+from .common import _on_own_side, _opponent, _safe_float
 from .constants import BACK_ZONE_M, PLAYER_TEAM, TEAM_PLAYERS
 from .events import EventSeq, FrameIndex
 
@@ -184,10 +184,14 @@ def _compute_targeting_score(
         if _safe_float(seq.frame[k]) <= 0:
             continue
         bounce = None
+        half = seq.hitter_half(k, PLAYER_TEAM[player])
         for j in range(k + 1, min(seq.n, k + 8)):
             if seq.event[j] == "floor_bounce":
                 bx, by = _safe_float(seq.x[j]), _safe_float(seq.y[j])
-                if bx > 0 and by > 0:
+                # Only a ball landing in the opponents' half targets them: one
+                # that dropped in the hitter's own half is far from them, not
+                # well placed
+                if bx > 0 and by > 0 and not _on_own_side(by, half):
                     bounce = (bx, by, seq.frame[j])
                 break
             if seq.event[j] == "player_hit":

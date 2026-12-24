@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from .common import _fmt_time, _pct_parts, _safe_float
-from .constants import NET_Y, PLAYER_TEAM, SHOT_ERRORS, TEAM_PLAYERS
+from .constants import COURT_WIDTH, NET_Y, PLAYER_TEAM, SHOT_ERRORS, TEAM_PLAYERS
 from .events import EventSeq, _clearance_after, judge_shot
 
 # Status of a shot, shared by the Position (Statut des frappes, Valides vs
@@ -65,7 +65,9 @@ def shot_calls(
         if o is not None:
             if o["end_kind"] in SHOT_ERRORS:
                 calls[k] = _ERROR_STATUS[o["end_kind"]] if o["sure"] else "incertain"
-            elif o["end_kind"] == "winner" and not o["sure"]:
+            elif not o["sure"]:
+                # A doubtful ending (winner on a doubtful bounce, ball that
+                # came back over the net with no hit seen): not determined
                 calls[k] = "incertain"
             else:
                 calls[k] = _in_play_status(shot.kind)
@@ -129,7 +131,7 @@ def compute_shots(
     status_pct = _pct_parts(status_counts)
 
     trajectories = _trajectories(hits, player, calls)
-    target_map = _target_map(hits, player, calls)
+    target_map = _target_map(hits, player, calls, seq)
     best_shots = _best_shots(hits, player, calls)
 
     # --- possession (player hits vs team hits) ---
@@ -141,10 +143,13 @@ def compute_shots(
     ])
     possession_pct = round(total / team_hits_total * 100, 1) if team_hits_total else 0.0
 
-    # --- hit aiming (from target_map X positions) ---
+    # --- hit aiming (from target_map X positions, seen by the hitter) ---
+    # A player facing the other way has his drive side at the other x: the
+    # same shot gets the same direction from both ends of the court.
     if target_map:
-        drive = sum(1 for t in target_map if t["x"] > 6.5)
-        backhand = sum(1 for t in target_map if t["x"] < 3.5)
+        aim_x = [t["x"] if t["hitter_half"] == "low" else COURT_WIDTH - t["x"] for t in target_map]
+        drive = sum(1 for x in aim_x if x > 6.5)
+        backhand = sum(1 for x in aim_x if x < 3.5)
         center = len(target_map) - drive - backhand
         aim = _pct_parts({"drive": drive, "backhand": backhand, "center": center})
         hit_aiming = {
@@ -300,8 +305,12 @@ def _trajectories(hits: pd.DataFrame, player: str, calls: dict[int, str]) -> lis
     return trajs
 
 
-def _target_map(hits: pd.DataFrame, player: str, calls: dict[int, str]) -> list[dict]:
-    """Where each shot lands (its next impact), with the shot's status."""
+def _target_map(
+    hits: pd.DataFrame, player: str, calls: dict[int, str], seq: EventSeq,
+) -> list[dict]:
+    """Where each shot lands (its next impact), with the shot's status and the
+    half the hitter stood in ("low": y < NET_Y)."""
+    team = PLAYER_TEAM[player]
     in_rally_mask = hits.get("in_rally", True)
     player_hits = hits[
         (hits["event"] == "player_hit") & (hits["player"] == player)
@@ -319,6 +328,7 @@ def _target_map(hits: pd.DataFrame, player: str, calls: dict[int, str]) -> list[
                 "y": max(0.3, min(19.7, round(ty, 2))),
                 "type": status,
                 "is_fault": status in FAULT_STATUS,
+                "hitter_half": seq.hitter_half(pos, team),
             })
     return targets
 

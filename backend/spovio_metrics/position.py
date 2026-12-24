@@ -56,10 +56,12 @@ def compute_position(
     timeline = _position_timeline(pdf)
 
     # --- court coverage (vertical / horizontal) ---
-    # Higher coverage = player uses more of the court area effectively
+    # Higher coverage = player uses more of the court area effectively.
+    # Read in the player's own half: changing ends is not covering the court.
     if len(in_play_rows):
-        y_std = float(in_play_rows["y_m"].std())
-        x_std = float(in_play_rows["x_m"].std())
+        xs, ys = _own_half_xy(in_play_rows)
+        y_std = float(pd.Series(ys).std())
+        x_std = float(pd.Series(xs).std())
         # Map std to coverage %: ~2m std = 50%, ~4m std = 80%, cap at ~95%
         vertical_coverage = round(min(95.0, max(10.0, y_std / 7.0 * 100)), 1)
         horizontal_coverage = round(min(95.0, max(10.0, x_std / 3.0 * 100)), 1)
@@ -99,11 +101,27 @@ def compute_position(
     }
 
 
+def _own_half_xy(pdf: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """Positions folded into the low half (y < NET_Y), as seen by the player.
+
+    Teams change ends: a position in the high half is turned by 180° (x and
+    y mirrored), so the same place relative to the net and the partner gives
+    the same point whichever end the player is at.
+    """
+    x = pd.to_numeric(pdf["x_m"], errors="coerce").to_numpy(dtype=float)
+    y = pd.to_numeric(pdf["y_m"], errors="coerce").to_numpy(dtype=float)
+    high = y > NET_Y
+    return np.where(high, COURT_WIDTH - x, x), np.where(high, COURT_LENGTH - y, y)
+
+
 def _compute_surface_grid(pdf: pd.DataFrame) -> float:
-    """Compute surface coverage from raw positions (fallback)."""
+    """Compute surface coverage from raw positions (fallback), in the player's half."""
     cell = 0.5
-    xs = (pdf["x_m"] // cell).astype(int)
-    ys = (pdf["y_m"] // cell).astype(int)
+    x, y = _own_half_xy(pdf)
+    ok = np.isfinite(x) & np.isfinite(y)
+    # A position on the far line or the net still falls in the last cell
+    xs = np.clip(x[ok] // cell, 0, COURT_WIDTH / cell - 1).astype(int)
+    ys = np.clip(y[ok] // cell, 0, NET_Y / cell - 1).astype(int)
     unique_cells = set(zip(xs, ys))
     total_cells = int(COURT_WIDTH / cell) * int(COURT_LENGTH / cell / 2)  # half court
     if total_cells == 0:

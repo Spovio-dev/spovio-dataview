@@ -158,6 +158,8 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
     pf = pf.sort_values("frame", kind="stable").reset_index(drop=True)
     pf["speed_ms"] = pd.to_numeric(pf.get("speed_ms"), errors="coerce")
     pf["t"] = pd.to_numeric(pf.get("t"), errors="coerce")
+    # A file without times: rebuild them from the frame numbers
+    pf["t"] = pf["t"].fillna(pf["frame"] / FPS)
     if "in_play" not in pf.columns:
         pf["in_play"] = True
     if rallies is not None and not rallies.empty:
@@ -334,4 +336,16 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "radar": radar_data,
         },
         "players": player_cards,
+        # Each point as the score counts it, to check the app against the video
+        "points": [
+            {
+                "start_s": round(o["start_frame"] / FPS, 1),
+                "server": o["server"],
+                "winning_team": o["winning_team"],
+                "end_kind": o["end_kind"],
+                "last_hitter": o["last_hitter"],
+                "sure": o["sure"],
+            }
+            for o in outcomes
+        ],
     }
