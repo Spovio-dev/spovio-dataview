@@ -222,7 +222,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "dist_to_net_m": pos["dist_to_net_m"],
             "total_shots": pos["total_shots"],
             "shot_status": pos["shot_status"],
-            "valid_pct": pos["valid_pct"],
+            "valid_pct": round(100 - sh.get("fault_pct", 0)),
             "performance_score": pos["performance_score"],
             "highlight": pos["highlight"],
             "speed_avg_kmh": pos["speed_avg_kmh"],
