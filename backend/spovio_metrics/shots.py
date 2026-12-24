@@ -238,6 +238,26 @@ def _shown_end(status: str, x: float, y: float) -> tuple[float, float]:
 _END_EVENTS = ("floor_bounce", "wall_Y0", "wall_Y20", "wall_X0", "wall_X10", "net_hit", "player_hit")
 
 
+def _next_impact(hits: pd.DataFrame, pos: int, status: str, horizon: int) -> pd.Series | None:
+    """The shot's next impact within *horizon* rows after the hit.
+
+    A ball that touched the net but went on (net cord, the shot is in play)
+    lands after the net_hit: its impact is the next bounce/glass/hit, not the
+    net.  Only a "balle au filet" ends on the net.
+    """
+    net_row = None
+    for fwd in range(1, min(len(hits) - pos, horizon)):
+        candidate = hits.iloc[pos + fwd]
+        ev = candidate["event"]
+        if ev == "net_hit" and status != "balle_au_filet":
+            if net_row is None:
+                net_row = candidate
+            continue
+        if ev in _END_EVENTS:
+            return candidate
+    return net_row
+
+
 def _trajectories(hits: pd.DataFrame, player: str, calls: dict[int, str]) -> list[dict]:
     """One segment per counted hit: from the hit to the ball's next impact."""
     in_rally_mask = hits.get("in_rally", True)
@@ -260,21 +280,13 @@ def _trajectories(hits: pd.DataFrame, player: str, calls: dict[int, str]) -> lis
         if sx == 0 and sy == 0:
             continue
 
-        ex = ey = None
-        for fwd in range(1, min(len(hits) - pos, 15)):
-            candidate = hits.iloc[pos + fwd]
-            if candidate["event"] in _END_EVENTS:
-                ex = _safe_float(candidate.get("X"))
-                ey = _safe_float(candidate.get("Y"))
-                break
-        if ex is None:
+        status = calls.get(pos, "incertain")
+        end = _next_impact(hits, pos, status, 15)
+        if end is None:
             if pos + 1 >= len(hits):
                 continue
-            nxt = hits.iloc[pos + 1]
-            ex, ey = _safe_float(nxt.get("X")), _safe_float(nxt.get("Y"))
-
-        status = calls.get(pos, "incertain")
-        ex, ey = _shown_end(status, ex, ey)
+            end = hits.iloc[pos + 1]
+        ex, ey = _shown_end(status, _safe_float(end.get("X")), _safe_float(end.get("Y")))
         trajs.append({
             "startX": round(sx, 2),
             "startY": round(sy, 2),
@@ -298,18 +310,16 @@ def _target_map(hits: pd.DataFrame, player: str, calls: dict[int, str]) -> list[
     targets = []
     for idx in player_hits.index:
         pos = hits.index.get_loc(idx)
-        for fwd in range(1, min(len(hits) - pos, 10)):
-            nxt = hits.iloc[pos + fwd]
-            if nxt["event"] in _END_EVENTS:
-                status = calls.get(pos, "incertain")
-                tx, ty = _shown_end(status, _safe_float(nxt.get("X")), _safe_float(nxt.get("Y")))
-                targets.append({
-                    "x": max(0.3, min(9.7, round(tx, 2))),
-                    "y": max(0.3, min(19.7, round(ty, 2))),
-                    "type": status,
-                    "is_fault": status in FAULT_STATUS,
-                })
-                break
+        status = calls.get(pos, "incertain")
+        nxt = _next_impact(hits, pos, status, 10)
+        if nxt is not None:
+            tx, ty = _shown_end(status, _safe_float(nxt.get("X")), _safe_float(nxt.get("Y")))
+            targets.append({
+                "x": max(0.3, min(9.7, round(tx, 2))),
+                "y": max(0.3, min(19.7, round(ty, 2))),
+                "type": status,
+                "is_fault": status in FAULT_STATUS,
+            })
     return targets
 
 

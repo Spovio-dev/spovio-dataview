@@ -198,3 +198,23 @@ def test_acceleration_peaks_are_points_of_the_chart(analytics, player):
     if dec.get("tick"):
         assert timeline[dec["tick"]]["dec"] == dec["value"]
         assert dec["value"] == min(p["dec"] for p in timeline.values())
+
+
+def test_net_cord_shot_lands_after_the_net():
+    """A ball that touches the net and goes over lands on the floor beyond."""
+    from spovio_metrics.shots import _target_map, _trajectories
+
+    hits = pd.DataFrame({
+        "frame": [100, 118, 150, 170],
+        "t_s": [4.0, 4.72, 6.0, 6.8],
+        "event": ["player_hit", "net_hit", "floor_bounce", "player_hit"],
+        "player": ["J1", None, None, "J3"],
+        "X": [5.0, 6.98, 7.58, 7.0], "Y": [3.0, 10.0, 16.1, 17.0],
+        "speed_out_ms": [12.0, np.nan, np.nan, 10.0],
+        "in_rally": [True, True, True, True],
+    })
+    calls = {0: "rebond_sol"}
+    assert _trajectories(hits, "J1", calls)[0]["endY"] == 16.1
+    assert _target_map(hits, "J1", calls)[0]["y"] == 16.1
+    # a real net fault still ends on the net
+    assert _target_map(hits, "J1", {0: "balle_au_filet"})[0]["y"] == 10.0
