@@ -58,11 +58,14 @@ def compute_cross_csv(
     }
 
     # ---- Hit zone: player position at each of his hits ----
+    # Median over +/- 2 frames centred on the hit (not the first of them:
+    # that was the position 0.08 s before the hit)
     zone_counts = {"net": 0, "mid": 0, "back": 0}
     for k in own_hits:
         f = seq.frame[k]
-        pos = fidx.window(player, f - 2, f + 2)
-        y = float(pos["y_m"].iloc[0]) if not pos.empty else float(seq.y[k])  # else: the ball
+        y = fidx.median_y(player, f - 2, f + 2)
+        if not math.isfinite(y):
+            y = float(seq.y[k])  # no tracking: the ball
         if math.isfinite(y):
             zone_counts[_court_zone(abs(y - NET_Y))] += 1
     zone_pct = _pct_parts(zone_counts)

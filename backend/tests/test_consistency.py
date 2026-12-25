@@ -510,3 +510,25 @@ def test_unmeasured_values_are_none_never_zero():
     only_j1 = pd.DataFrame({"frame": [0, 1], "player": ["J1", "J1"],
                             "x_m": [5.0, 5.0], "y_m": [3.0, 3.0]})
     assert compute_team_coordination(only_j1, "A")["avg_dist_m"] is None
+
+
+def _hit_zone_of(dist_to_net_by_frame):
+    """Hit zone counts of one J1 hit at frame 100, J1 at the given distances
+    to the net (frames 98..102)."""
+    from spovio_metrics.cross import compute_cross_csv
+    from spovio_metrics.events import FrameIndex
+
+    pf = pd.DataFrame({"frame": list(range(98, 103)), "player": "J1", "x_m": 5.0,
+                       "y_m": [10 - d for d in dist_to_net_by_frame], "speed_ms": 0.0})
+    pf["t"] = pf["frame"] / FPS
+    hits = pd.DataFrame({"frame": [100], "t_s": [4.0], "event": ["player_hit"],
+                         "player": ["J1"], "X": [5.0], "Y": [4.0], "in_rally": [True]})
+    return compute_cross_csv(FrameIndex(pf), EventSeq(hits), None, [], None, "J1")["hit_zone"]["counts"]
+
+
+def test_hit_zone_reads_the_player_at_the_hit():
+    """The zone is where the player stands when he hits, not 2 frames before."""
+    # moving back: 5.9 m two frames before the hit, 6.1 m at the hit
+    assert _hit_zone_of([5.9, 5.95, 6.1, 6.2, 6.3]) == {"net": 0, "mid": 0, "back": 1}
+    # counter-test: standing still at 4 m is mid-court
+    assert _hit_zone_of([4.0] * 5) == {"net": 0, "mid": 1, "back": 0}

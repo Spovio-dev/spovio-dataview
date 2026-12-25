@@ -348,6 +348,18 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
     };
   }, [player, realData, analyticsData]);
 
+  // Zone shares to 0.1 %, largest remainder: they always add up to 100 %
+  const zoneShares = useMemo((): (number | null)[] => {
+    const total = dynamicShotData.reduce((sum, z) => sum + z.value, 0);
+    if (total <= 0) return dynamicShotData.map(() => null);
+    const raw = dynamicShotData.map((z) => (z.value / total) * 1000);
+    const floors = raw.map(Math.floor);
+    let left = 1000 - floors.reduce((a, b) => a + b, 0);
+    raw.map((r, i) => [r - floors[i], i] as const).sort((a, b) => b[0] - a[0])
+      .forEach(([, i]) => { if (left > 0) { floors[i] += 1; left -= 1; } });
+    return floors.map((f) => f / 10);
+  }, [dynamicShotData]);
+
   const currentCategoryMeta = dynamicCategoryMap[selectedCategory] || dynamicCategoryMap.all;
   const [timeSliderValue, setTimeSliderValue] = useState<number>(100);
   const [isTimeFilterActive, setIsTimeFilterActive] = useState(false);
@@ -642,8 +654,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         <div className="space-y-2">
           {dynamicShotData.map((shot, index) => {
             // Shares of the zone counts: never NaN when nothing was counted
-            const zoneTotal = dynamicShotData.reduce((sum, z) => sum + z.value, 0);
-            const pct = zoneTotal > 0 ? (shot.value / zoneTotal) * 100 : null;
+            const pct = zoneShares[index] ?? null;
             return (
             <div key={index} className="flex items-center justify-between text-xs sm:text-sm">
               <div className="flex items-center gap-2">
