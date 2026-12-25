@@ -143,7 +143,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
           {/* Player load: arbitrary scale, hidden in production */}
           {!IS_PRODUCTION && (
             <div className="flex items-center justify-between">
-              <span className="text-sm">Player Load :</span>
+              <span className="text-sm">Charge par minute :</span>
               <span className="text-xl font-bold text-foreground">{fmt(playerLoad)}</span>
             </div>
           )}

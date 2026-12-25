@@ -6,7 +6,8 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   heatmap: {
     title: 'Heatmap Terrain',
     paragraphs: [
-      'Visualisation de votre position sur le terrain pendant le match. Les zones chaudes (rouge/jaune) montrent où vous avez passé le plus de temps.',
+      'Visualisation de votre position sur le terrain pendant le match, ramenée dans votre moitié (les changements de côté sont repliés). Les zones chaudes (rouge/jaune) montrent où vous avez passé le plus de temps.',
+      'À l\'ouverture, le match est rejoué du début à la fin : la chaleur se construit au fil du temps passé à chaque endroit et chaque impact apparaît au moment de sa frappe. « Rejouer » relance la lecture ; l\'horloge affiche un curseur pour choisir un moment du match.',
       'Les points colorés représentent vos impacts de balle classés par statut : retour direct, rebond au sol, balle au filet, directe vitre, dehors ou non déterminé. Ce sont les mêmes frappes, avec les mêmes couleurs, que dans les trajectoires de l\'onglet Frappes.',
     ],
   },
@@ -50,7 +51,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   surface: {
     title: 'Surface Couverte',
     paragraphs: [
-      'Pourcentage de la surface du terrain que vous avez couvert pendant le match.',
+      'Part de votre demi-terrain (cases de 50 cm) où vous êtes resté au moins 0,5 s pendant le match. Les changements de côté ne comptent pas comme du terrain couvert.',
       'Une couverture élevée montre que vous êtes mobile et que vous contrôlez bien votre espace de jeu.',
     ],
   },
@@ -98,10 +99,10 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
     ],
   },
   charge_physique: {
-    title: 'Charge Physique (Player Load)',
+    title: 'Charge Physique',
     paragraphs: [
-      'Votre Player Load est un indicateur de la charge mécanique totale que vous avez subie, calculé à partir des variations d\'accélération dans les 3 axes.',
-      'Plus votre Player Load est élevé, plus votre effort physique global a été important. Utile pour gérer votre fatigue.',
+      'La charge par minute additionne vos changements de vitesse au sol (accélérations et freinages), mesurés par le suivi des joueurs, rapportés à une minute de jeu. C\'est un rythme, pas un total du match : un match long et un match court au même rythme ont la même charge par minute.',
+      'Les calories utilisent le MET du padel, un poids de 75 kg et la durée de la vidéo : c\'est un ordre de grandeur, le même pour les 4 joueurs.',
     ],
   },
   acceleration: {
@@ -115,15 +116,15 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   temps_reaction: {
     title: 'Temps de Réaction',
     paragraphs: [
-      'Votre temps moyen entre l\'impact de balle adverse et votre première réaction motrice.',
+      'Votre temps moyen entre la frappe adverse et la première hausse nette de votre vitesse (+0,5 m/s), cherchée dans les 0,6 s qui suivent. Indicatif : le suivi des joueurs n\'est pas assez fin pour mesurer un vrai temps de réaction.',
       'Un temps de réaction court est essentiel pour la volée et le jeu au filet. Le minimum indique votre meilleure réactivité du match.',
     ],
   },
   fatigue: {
     title: 'Fatigue',
     paragraphs: [
-      'Évolution de votre fatigue au cours du match, basée sur la diminution de votre vitesse moyenne et de la fréquence de vos sprints.',
-      'Une courbe montante indique que votre fatigue augmente. Maintenir un niveau stable le plus longtemps possible est un signe de bonne préparation.',
+      'Votre vitesse moyenne pendant les échanges dans la 1re moitié des échanges du match, puis dans la 2e moitié, et la variation entre les deux.',
+      'Une baisse de vitesse en 2e moitié peut signaler de la fatigue ; une hausse veut dire que vous avez accéléré. Le résultat dépend aussi du jeu (échanges plus ou moins longs).',
     ],
   },
   trajectoires: {
@@ -279,8 +280,8 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   metriques_cles: {
     title: '6 Métriques Clés',
     paragraphs: [
-      'Radar comparant les 6 indicateurs clés entre votre équipe et l\'équipe adverse : Service, Retour, Précision, Puissance, Mobilité et Consistance.',
-      'Plus votre zone colorée est large, meilleure est la performance de votre équipe dans cette dimension.',
+      'Radar comparant vos 6 indicateurs à ceux de votre partenaire et à la moyenne des 4 joueurs : contrôle du service, puissance en attaque, agressivité des coups, espaces non couverts, couverture du terrain et vitesse de service.',
+      'Les échelles de 0 à 100 sont indicatives : leurs formules ne sont pas encore validées sur des matchs annotés.',
     ],
   },
   stats_match: {

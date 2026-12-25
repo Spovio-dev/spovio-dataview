@@ -1,12 +1,13 @@
-import { useState, useEffect, useMemo } from 'react';
+import { memo, useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Crosshair, BarChart3, RotateCw, Map } from 'lucide-react';
+import { BarChart3, RotateCw, Map, Clock, Play, Pause } from 'lucide-react';
 import { InfoPopup } from './InfoPopup';
 import { SECTION_INFO } from './sectionInfo';
 import type { AnalyticsPlayer } from './PlayerSelector';
 import type { MatchAnalytics } from '@/types/analytics';
 import { SHOT_STATUS_COLOR, SHOT_STATUS_LABEL, statusColor, visibleStatuses } from '@/lib/shotStatus';
 import { IS_PRODUCTION, fmt } from '@/lib/displayMode';
+import { formatMatchTime, useMatchReplay } from '@/hooks/useMatchReplay';
 
 interface HeatmapProps {
   player?: AnalyticsPlayer;
@@ -40,12 +41,37 @@ function heatAlpha(i: number): number {
   return Math.min(0.98, 0.38 + i * 0.62);
 }
 
+/** Cells (in metres, any half) and their weight → blobs in the player's half. */
+function toBlobs(cells: { x: number; y: number; v: number }[]): Blob[] | null {
+  if (!cells.length) return null;
+  const maxV = Math.max(...cells.map((c) => c.v));
+  if (!maxV) return null;
+  return cells.map((c) => {
+    const norm = c.v / maxV;
+    // Force all heat to player's side (y<10 → bottom/RIGHT in horizontal)
+    // like trajectory per-hit symmetry
+    const cx = c.y >= 10 ? 10 - c.x : c.x;
+    const cy = c.y >= 10 ? 20 - c.y : c.y;
+    return {
+      x: M + (cx / 10) * CW,
+      y: M + ((20 - cy) / 20) * CH,
+      r: 14 + norm * 32,
+      i: Math.min(1, 0.3 + norm * 0.7),
+    };
+  });
+}
+
+/** Cells kept on the court, like the pre-computed heatmap (its top 200). */
+const MAX_HEAT_CELLS = 200;
+
 type BallLanding = {
   id: number;
   x: number;
   y: number;
   color: string;
   size: number;
+  type: string;
+  t_s: number | null;
 };
 
 
@@ -54,10 +80,14 @@ interface CourtSVGProps {
   orientation: 'vertical' | 'horizontal';
   blobs: Blob[];
   ballLandings: BallLanding[];
+  /** New dots pop in (during the replay) */
+  animateDots?: boolean;
 }
 
 // ─── Court SVG ───────────────────────────────────────────────────────────────
-function CourtSVG({ orientation, blobs, ballLandings }: CourtSVGProps) {
+// Memoised: the replay re-renders the card every frame, the court only when
+// its heat slice or its dots change
+const CourtSVG = memo(function CourtSVG({ orientation, blobs, ballLandings, animateDots = false }: CourtSVGProps) {
   const isHorizontal = orientation === 'horizontal';
 
   return (
@@ -138,7 +168,13 @@ function CourtSVG({ orientation, blobs, ballLandings }: CourtSVGProps) {
         {/* ── Layer: Ball Landing Points (OPPONENT SIDE ONLY) ────────────────── */}
         <g id="ball-landings-opponent-side">
           {ballLandings.map((b) => (
-            <g key={`ball-${b.id}`}>
+            <motion.g
+              key={`ball-${b.id}`}
+              initial={animateDots ? { opacity: 0, scale: 2.2 } : false}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.35, ease: 'easeOut' }}
+              style={{ transformBox: 'fill-box', transformOrigin: 'center' }}
+            >
               {/* Shadow glow for contrast on blue court */}
               <circle
                 cx={b.x}
@@ -173,7 +209,7 @@ function CourtSVG({ orientation, blobs, ballLandings }: CourtSVGProps) {
                 r={b.size * 0.4}
                 fill="#FFFFFF"
               />
-            </g>
+            </motion.g>
           ))}
         </g>
 
@@ -182,7 +218,7 @@ function CourtSVG({ orientation, blobs, ballLandings }: CourtSVGProps) {
       </g>
     </svg>
   );
-}
+});
 
 export function Heatmap({ player, analyticsData }: HeatmapProps) {
   const [orientation, setOrientation] = useState<'vertical' | 'horizontal'>(() => {
@@ -211,25 +247,10 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
 
   const realShots = analyticsData?.shots?.[playerId];
 
-  const realBlobs = useMemo((): Blob[] | null => {
-    const cells = realPos?.heatmap_cells;
-    if (!cells?.length) return null;
-    const maxPct = Math.max(...cells.map((c) => c.pct));
-    if (!maxPct) return null;
-    return cells.map((c) => {
-      const norm = c.pct / maxPct;
-      // Force all heat to player's side (y<10 → bottom/RIGHT in horizontal)
-      // like trajectory per-hit symmetry
-      const cx = c.y >= 10 ? 10 - c.x : c.x;
-      const cy = c.y >= 10 ? 20 - c.y : c.y;
-      return {
-        x: M + (cx / 10) * CW,
-        y: M + ((20 - cy) / 20) * CH,
-        r: 14 + norm * 32,
-        i: Math.min(1, 0.3 + norm * 0.7),
-      };
-    });
-  }, [realPos]);
+  const realBlobs = useMemo(
+    () => toBlobs((realPos?.heatmap_cells ?? []).map((c) => ({ x: c.x, y: c.y, v: c.pct }))),
+    [realPos],
+  );
 
   const realLandings = useMemo((): BallLanding[] | null => {
     const tm = realShots?.target_map;
@@ -245,9 +266,47 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
         y: M + ((20 - ty) / 20) * CH,
         color: statusColor(t.type),
         size: 2.2,
+        type: t.type,
+        t_s: t.t_s ?? null,
       };
-    });
+    }).sort((a, b) => (a.t_s ?? Infinity) - (b.t_s ?? Infinity));
   }, [realShots, isTeamB]);
+
+  // ── Replay: from 0 to the end of the match, the player's heat builds up
+  // (time spent in each spot so far) and each dot appears at its shot ──
+  const heatReplay = realPos?.heatmap_replay;
+  const matchDuration = analyticsData?.duration_s || 0;
+  const canReplay = matchDuration > 0
+    && (!!heatReplay?.cells.length || !!realLandings?.some((b) => b.t_s != null));
+  const replay = useMatchReplay(canReplay, playerId);
+  const replayTime = (replay.progress / 100) * matchDuration;
+  const replayShown = canReplay && replay.isActive;
+
+  const allLandings = useMemo(() => realLandings ?? [], [realLandings]);
+  // At the end of the replay every dot is shown (even a hit after the last video frame)
+  const landingCut = replayShown && replay.progress < 100
+    ? allLandings.filter((b) => b.t_s != null && b.t_s <= replayTime).length
+    : allLandings.length;
+  const shownLandings = useMemo(() => allLandings.slice(0, landingCut), [allLandings, landingCut]);
+
+  // Slices of the match elapsed (a slice counts once the replay has entered
+  // it); outside the replay the whole match.  The same per-frame positions
+  // as the surface covered, so the end of the replay is the still heatmap.
+  const heatSlices = !heatReplay
+    ? null
+    : replayShown
+      ? Math.min(heatReplay.bins, Math.ceil(replayTime / heatReplay.bin_s))
+      : heatReplay.bins;
+  const replayBlobs = useMemo(() => {
+    if (heatSlices == null || !heatReplay) return null;
+    const cells = heatReplay.cells
+      .map((c) => ({ x: c.x, y: c.y, v: c.s.reduce((sum, [i, sec]) => (i < heatSlices ? sum + sec : sum), 0) }))
+      .filter((c) => c.v > 0)
+      .sort((a, b) => b.v - a.v)
+      .slice(0, MAX_HEAT_CELLS);
+    return toBlobs(cells) ?? [];
+  }, [heatReplay, heatSlices]);
+  const blobs = replayBlobs ?? realBlobs ?? [];
 
   const displayData = useMemo(() => {
     if (realPos?.shot_status) {
@@ -259,10 +318,14 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
       const zones = keys.filter((k) => k !== 'incertain').map((k) => ({
         label: SHOT_STATUS_LABEL[k], pct: ss[k] ?? 0, color: SHOT_STATUS_COLOR[k], delta: "",
       }));
+      // During the replay the legend counts the dots shown so far
+      const countOf = (k: string) => replayShown
+        ? shownLandings.filter((b) => b.type === k).length
+        : counts?.[k as keyof typeof counts] ?? 0;
       return {
         zones,
         legend: counts
-          ? keys.map((k) => ({ label: SHOT_STATUS_LABEL[k], count: counts[k] ?? 0, color: SHOT_STATUS_COLOR[k] }))
+          ? keys.map((k) => ({ label: SHOT_STATUS_LABEL[k], count: countOf(k), color: SHOT_STATUS_COLOR[k] }))
           : null,
       };
     }
@@ -270,7 +333,7 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
       zones: [],
       legend: null,
     };
-  }, [realPos, realShots]);
+  }, [realPos, realShots, replayShown, shownLandings]);
 
   const speedVal = fmt(player?.maxSpeed);
   const shotsVal = fmt(player?.shots);
@@ -301,6 +364,16 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
             </div>
 
             <div className="flex items-center gap-2">
+              {canReplay && (
+                <button
+                  onClick={() => (replay.isPlaying ? replay.stop() : replay.start())}
+                  className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-xs font-mono font-medium border border-white/30 text-white transition-all cursor-pointer shadow-xs active:scale-95"
+                  title={replay.isPlaying ? 'Arrêter la lecture' : 'Revoir les impacts du match dans l\'ordre'}
+                >
+                  {replay.isPlaying ? <Pause size={13} /> : <Play size={13} />}
+                  <span>{replay.isPlaying ? 'Pause' : 'Rejouer'}</span>
+                </button>
+              )}
               {/* Orientation Toggle Button */}
               <button
                 onClick={() => setOrientation(prev => prev === 'vertical' ? 'horizontal' : 'vertical')}
@@ -316,11 +389,58 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
 
           {/* Court SVG - Scalable Mobile Size */}
           <div className="flex flex-col items-center justify-center flex-1 py-1 gap-3 w-full">
-            <CourtSVG
-              orientation={orientation}
-              blobs={realBlobs || []}
-              ballLandings={realLandings || []}
-            />
+            <div className="relative w-full flex justify-center">
+              <CourtSVG
+                orientation={orientation}
+                blobs={blobs}
+                ballLandings={shownLandings}
+                animateDots={replay.isPlaying}
+              />
+              {replayShown && (replay.isPlaying || replay.progress < 100) && (
+                <div className="absolute top-2 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-black/55 text-white text-[11px] font-mono font-semibold backdrop-blur-sm pointer-events-none">
+                  <Clock size={11} />
+                  <span>{formatMatchTime(replayTime)}</span>
+                  <span className="text-white/70">· {shownLandings.length} impacts</span>
+                </div>
+              )}
+            </div>
+
+            {/* Timeline: from 0 to the end of the match */}
+            {canReplay && (
+              <div className="flex items-center gap-2 w-full max-w-xl">
+                <button
+                  onClick={replay.toggle}
+                  className={`flex items-center justify-center w-8 h-8 rounded-xl transition-all cursor-pointer border shrink-0 ${
+                    replay.isActive
+                      ? 'bg-primary/10 text-primary border-primary/30'
+                      : 'bg-muted/50 text-muted-foreground border-border/60 hover:text-foreground hover:bg-muted'
+                  }`}
+                  title="Timeline"
+                >
+                  <Clock size={14} />
+                </button>
+                {replay.isActive && (
+                  <>
+                    <span className="text-[10px] font-mono text-muted-foreground whitespace-nowrap">0:00</span>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      value={replay.progress}
+                      onChange={(e) => replay.slide(Number(e.target.value))}
+                      className="flex-1 h-1.5 accent-primary cursor-pointer"
+                      aria-label="Moment du match"
+                    />
+                    <span className="text-[10px] font-mono text-primary font-bold whitespace-nowrap">
+                      {formatMatchTime(replayTime)}
+                    </span>
+                    <span className="text-[10px] font-mono text-muted-foreground px-1.5 py-0.5 rounded bg-muted/60 border border-border/40 whitespace-nowrap">
+                      {shownLandings.length} / {realLandings?.length ?? 0}
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
 
             {/* Ball Impacts Legend */}
             <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 py-2 px-3 sm:px-4 rounded-xl text-[11px] sm:text-xs font-mono text-muted-foreground bg-muted/20 border border-border/30 w-full max-w-xl">

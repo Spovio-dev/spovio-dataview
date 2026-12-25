@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { Target, Clock, Flame, Zap, Wind, Activity, RotateCw, Play, Pause } from 'lucide-react';
 import type { AnalyticsPlayer } from '../PlayerSelector';
@@ -6,8 +6,9 @@ import { MetricCard } from '../MetricCard';
 import { InfoPopup } from '../InfoPopup';
 import { SECTION_INFO } from '../sectionInfo';
 import type { MatchAnalytics, Trajectory } from '@/types/analytics';
-import { statusLabel, trajectoryColor } from '@/lib/shotStatus';
+import { statusLabel, trajectoryColor, visibleStatuses } from '@/lib/shotStatus';
 import { IS_PRODUCTION, MISSING, fmt, isMeasured } from '@/lib/displayMode';
+import { formatMatchTime, useMatchReplay } from '@/hooks/useMatchReplay';
 
 interface TrajectoryItem {
   id: string;
@@ -238,10 +239,6 @@ function PadelCourtCanvas({ isHorizontal, trajectories }: PadelCourtCanvasProps)
   );
 }
 
-/** The match replay on opening the tab: shots appear in time order. */
-const REPLAY_MS = 8000;
-const REPLAY_START_DELAY_MS = 500;
-
 interface ShotsTabProps {
   player: AnalyticsPlayer;
   analyticsData?: MatchAnalytics;
@@ -361,74 +358,22 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
   }, [dynamicShotData]);
 
   const currentCategoryMeta = dynamicCategoryMap[selectedCategory] || dynamicCategoryMap.all;
-  const [timeSliderValue, setTimeSliderValue] = useState<number>(100);
-  const [isTimeFilterActive, setIsTimeFilterActive] = useState(false);
-
   // ── Replay: the timeline runs from 0 to the end of the match ──
-  const [isPlaying, setIsPlaying] = useState(false);
-  const rafRef = useRef<number | null>(null);
-  const timerRef = useRef<number | null>(null);
-
-  const stopReplay = useCallback(() => {
-    if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
-    if (timerRef.current != null) window.clearTimeout(timerRef.current);
-    rafRef.current = null;
-    timerRef.current = null;
-    setIsPlaying(false);
-  }, []);
-
-  const startReplay = useCallback((delayMs = 0) => {
-    stopReplay();
-    setIsTimeFilterActive(true);
-    setTimeSliderValue(0);
-    setIsPlaying(true);
-    timerRef.current = window.setTimeout(() => {
-      const t0 = performance.now();
-      const step = (now: number) => {
-        const progress = Math.min(1, (now - t0) / REPLAY_MS);
-        setTimeSliderValue(progress * 100);
-        if (progress < 1) {
-          rafRef.current = requestAnimationFrame(step);
-        } else {
-          rafRef.current = null;
-          setIsPlaying(false);
-        }
-      };
-      rafRef.current = requestAnimationFrame(step);
-    }, delayMs);
-  }, [stopReplay]);
-
-  // Plays once each time the tab opens (or the player changes); skipped
-  // when the system asks for reduced motion
-  useEffect(() => {
-    if (!hasRealTrajectories || !matchDuration) return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    startReplay(REPLAY_START_DELAY_MS);
-    return stopReplay;
-  }, [playerId, hasRealTrajectories, matchDuration, startReplay, stopReplay]);
-
-  const toggleTimeline = () => {
-    stopReplay();
-    if (!isTimeFilterActive) setTimeSliderValue(100);
-    setIsTimeFilterActive(!isTimeFilterActive);
-  };
-  const onSlide = (value: number) => {
-    stopReplay();
-    setTimeSliderValue(value);
-  };
+  const replay = useMatchReplay(hasRealTrajectories && matchDuration > 0, playerId);
+  const { progress: timeSliderValue, isActive: isTimeFilterActive, isPlaying } = replay;
+  const stopReplay = replay.stop;
+  const startReplay = replay.start;
+  const toggleTimeline = replay.toggle;
+  const onSlide = replay.slide;
 
   const allTrajs = currentCategoryMeta.trajectories;
   const activeTrajectories = useMemo(() => {
-    if (!isTimeFilterActive || !hasRealTrajectories || !matchDuration) return allTrajs;
+    if (!isTimeFilterActive || !hasRealTrajectories || !matchDuration || timeSliderValue >= 100) return allTrajs;
     const maxTime = (timeSliderValue / 100) * matchDuration;
     return allTrajs.filter(t => t.t_s != null && t.t_s <= maxTime);
   }, [allTrajs, timeSliderValue, isTimeFilterActive, hasRealTrajectories, matchDuration]);
 
-  const formatTime = (seconds: number) => {
-    const m = Math.floor(seconds / 60);
-    const s = Math.floor(seconds % 60);
-    return `${m}:${s.toString().padStart(2, '0')}`;
-  };
+  const formatTime = formatMatchTime;
 
   return (
     <div className="space-y-6">
@@ -616,10 +561,18 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
           {/* Active Trajectories Legend List */}
           <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3 mt-3 pt-3 border-t border-border/50 w-full">
             {(() => {
-              const groups = Array.from(new Set(activeTrajectories.map((t) => t.name))).map((uniqueName) => {
-                const matching = activeTrajectories.filter((t) => t.name === uniqueName);
-                return { name: uniqueName, count: matching.length, color: matching[0].color };
-              });
+              // Same statuses as the Heatmap legend (main ones always listed,
+              // even at 0), counted on the arrows shown right now.
+              const countOf = (name: string) => activeTrajectories.filter((t) => t.name === name).length;
+              const groups = visibleStatuses(realData?.status_counts).map((k) => ({
+                name: statusLabel(k), count: countOf(statusLabel(k)), color: trajectoryColor(k),
+              }));
+              const listed = new Set(groups.map((g) => g.name));
+              for (const t of activeTrajectories) {
+                if (listed.has(t.name)) continue;
+                listed.add(t.name);
+                groups.push({ name: t.name, count: countOf(t.name), color: t.color });
+              }
               return groups.map((g, idx) => (
                 <div key={idx} className="flex items-center gap-2 text-xs font-mono bg-muted/40 px-2.5 py-1.5 rounded-lg border border-border/40 shadow-2xs">
                   <span className="w-3 h-3 rounded-full shrink-0 ring-1 ring-white/20" style={{ backgroundColor: g.color }} />
@@ -742,7 +695,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
           <p className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
             Zone visée : d'après l'impact de la balle, vue par le joueur qui frappe
           </p>
-          {realData.avg_height_over_net > 0 && (
+          {realData.avg_height_over_net != null && realData.avg_height_over_net > 0 && (
             <div className="flex items-center justify-between bg-muted/30 rounded-xl px-4 py-2.5">
               <span className="text-xs font-semibold text-muted-foreground uppercase flex items-center gap-1.5">Hauteur moy. au-dessus du filet</span>
               <span className="text-sm font-extrabold text-foreground">{realData.avg_height_over_net} m</span>

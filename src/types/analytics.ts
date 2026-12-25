@@ -63,6 +63,16 @@ export interface PositionData {
   coverage: { horizontal_pct: number; vertical_pct: number };
   zones: { attack_pct: number; defense_pct: number; transition_pct: number };
   heatmap_cells: HeatmapCell[];
+  /** Time spent per 0.5 m cell of the player's half, slice by slice (Heatmap replay) */
+  heatmap_replay?: HeatmapReplay | null;
+}
+
+export interface HeatmapReplay {
+  /** Length of a slice (s) and number of slices over the video */
+  bin_s: number;
+  bins: number;
+  /** Cell centre (m) and its [slice index, seconds] pairs */
+  cells: { x: number; y: number; s: [number, number][] }[];
 }
 
 // ── Intensity ───────────────────────────────────────────────────────────
@@ -111,6 +121,8 @@ export interface TargetPoint {
   y: number;
   type: LandingType;
   is_fault: boolean;
+  /** Time of the hit (s), as in Trajectory.t_s: drives the Heatmap replay */
+  t_s?: number;
 }
 
 export interface BestShot {
@@ -134,7 +146,7 @@ export interface ShotsData {
   best_shots: BestShot[];
   possession_pct: number | null;
   hit_aiming: { drive_side_pct: number | null; backhand_side_pct: number | null; center_pct: number | null };
-  avg_height_over_net: number;
+  avg_height_over_net: number | null;
   speed_by_type: Record<string, number> | null;
   /** Shots whose fault is sure; equals the points lost on the player's errors */
   fault_count: number;
@@ -268,6 +280,7 @@ export type DoubtReason =
   | 'missed_hit'
   | 'bounce_at_net'
   | 'bounce_at_glass'
+  | 'bounce_at_line'
   | 'glass_at_floor'
   | 'predicted_glass'
   | 'no_position'

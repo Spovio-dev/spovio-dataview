@@ -5,6 +5,7 @@ const DOUBT_LABELS: Record<DoubtReason, string> = {
   missed_hit: 'frappe adverse non détectée',
   bounce_at_net: 'rebond collé au filet',
   bounce_at_glass: 'rebond collé à la vitre',
+  bounce_at_line: 'rebond juste derrière une ligne',
   glass_at_floor: 'impact vitre au ras du sol',
   predicted_glass: 'vitre prédite, balle non vue',
   no_position: 'rebond sans position',
