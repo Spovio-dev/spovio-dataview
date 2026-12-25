@@ -50,7 +50,7 @@ def compute_position(
     if len(in_play_rows):
         dist_net = round(float((in_play_rows["y_m"] - NET_Y).abs().mean()), 1)
     else:
-        dist_net = 10.0
+        dist_net = None  # never in play: not measured
 
     # --- position timeline ---
     timeline = _position_timeline(pdf)

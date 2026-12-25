@@ -111,7 +111,10 @@ curl -X POST http://127.0.0.1:5000/api/match/upload \
   shot's status (`shots.shot_calls`) follows the points rule: the last shot of
   a point gets the call that decided it, earlier shots were in play, a doubtful
   call is "incertain". A player's faults are therefore exactly the points lost
-  on his errors in the contribution.
+  on his errors in the contribution. When the AI's own rally goes on after the
+  point cut (net touch, ball out, double bounce), its hits are counted too, in
+  play, if at least 3 follow each other by alternating teams within 3 s
+  (`rallies.played_on_hits`); ball pickups are not. They do not change the score.
 - A missed 1st serve the AI recorded as a rally is not a point
   (`rallies.split_first_serve_faults`): the rally's only hit is the serve and
   the same player serves again next, from the same side, within 15 s (after a
@@ -136,6 +139,10 @@ curl -X POST http://127.0.0.1:5000/api/match/upload \
   player's share. The displayed sprint shares stay the real counts.
 - `compute_all(...)["points"]` lists each point as the score counts it;
   `ground_truth/` compares it with a score annotated from the video.
+- A player speed above 30 km/h or a ball speed above 180 km/h is a tracking
+  error: it is read as missing (`PLAYER_SPEED_MAX_KMH`, `BALL_SPEED_MAX_KMH`).
+  A value that could not be measured is sent as `null`, never as 0 or 50/50.
+  A hit the ball track lost (no X/Y) is placed at the hitter.
 - Displayed shares use largest-remainder rounding, so they sum to 100.
 
 ## Code layout

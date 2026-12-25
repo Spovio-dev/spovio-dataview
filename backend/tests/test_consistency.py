@@ -221,6 +221,39 @@ def test_net_cord_shot_lands_after_the_net():
     assert _target_map(hits, "J1", {0: "balle_au_filet"}, seq)[0]["y"] == 10.0
 
 
+
+def _volley_rally(volley_x, volley_y):
+    """J1 hits, J3 volleys (ball position given by *volley_x/y*), J1 hits again."""
+    return pd.DataFrame({
+        "frame": [100, 130, 160],
+        "t_s": [4.0, 5.2, 6.4],
+        "event": ["player_hit", "player_hit", "player_hit"],
+        "player": ["J1", "J3", "J1"],
+        "X": [5.0, volley_x, 4.0], "Y": [3.0, volley_y, 4.0],
+        "player_X": [5.2, 6.64, 4.1], "player_Y": [2.8, 13.40, 3.9],
+        "speed_out_ms": [12.0, 10.0, 11.0],
+        "in_rally": [True, True, True],
+    })
+
+
+def test_shot_to_a_volley_without_ball_position_ends_at_the_volleyer():
+    """A volley the ball track lost has no X/Y: the shot ends at the volleyer,
+    never in the (0, 0) corner, and the volley itself starts there."""
+    from spovio_metrics.shots import _target_map, _trajectories
+
+    hits = _volley_rally(np.nan, np.nan)
+    calls = {0: "retour_direct", 1: "retour_direct"}
+    to_volley = _trajectories(hits, "J1", calls)[0]
+    assert (to_volley["endX"], to_volley["endY"]) == (6.64, 13.40)
+    assert _target_map(hits, "J1", calls, EventSeq(hits))[0]["y"] == 13.40
+    volley = _trajectories(hits, "J3", calls)[0]
+    assert (volley["startX"], volley["startY"]) == (6.64, 13.40)
+    # counter-test: a known ball position is used, not the player's
+    hits = _volley_rally(6.0, 12.5)
+    to_volley = _trajectories(hits, "J1", calls)[0]
+    assert (to_volley["endX"], to_volley["endY"]) == (6.0, 12.5)
+
+
 # --- Values that do not depend on which end of the court a player is at ---
 
 def _still_players(n, ends):
@@ -418,3 +451,62 @@ def test_one_more_sprint_never_lowers_the_effort_share():
         shares.append(_effort_split(pf, hits, "J1", "J2")["overall"]["J1"])
     assert shares == sorted(shares), shares
     assert shares[0] == 57  # (70 shots + 50 distance + 50 no sprint) / 3
+
+
+# --- Production mode: tracking errors are missing values, not measures ---
+
+def _rally_with_cut(teams_after, gap_s, end_reason="ball lost"):
+    """A point cut after its 2nd hit (double bounce), then hits by *teams_after*
+    every *gap_s* seconds, inside one AI rally."""
+    team_player = {"A": "J1", "B": "J3"}
+    rows = [(100, "player_hit", "J1", True), (130, "player_hit", "J3", True),
+            (150, "floor_bounce", None, True), (160, "floor_bounce", None, True)]
+    f = 160
+    for t in teams_after:
+        f += int(gap_s * FPS)
+        rows.append((f, "player_hit", team_player[t], False))
+    hits = pd.DataFrame(rows, columns=["frame", "event", "player", "in_rally"])
+    hits["t_s"] = hits["frame"] / FPS
+    rallies = pd.DataFrame([{"rally": 1, "server": "J1", "start_frame": 110,
+                             "end_frame": f + 10, "end_reason": end_reason}])
+    return hits, rallies
+
+
+def test_play_going_on_after_the_point_cut_is_counted():
+    from spovio_metrics.rallies import played_on_hits
+
+    hits, rallies = _rally_with_cut("ABAB", 1.2)
+    seq = EventSeq(hits)
+    assert played_on_hits(rallies, seq) == [4, 5, 6, 7]
+
+
+def test_ball_pickups_after_the_point_are_not_counted():
+    from spovio_metrics.rallies import played_on_hits
+
+    # one or two hits, slow hits, same team twice, a rebuilt rally: no play
+    for teams, gap, reason in [("A", 1.2, "ball lost"), ("AB", 1.2, "ball lost"),
+                               ("ABA", 4.0, "ball lost"), ("AAB", 1.2, "ball lost"),
+                               ("ABAB", 1.2, "estimated")]:
+        hits, rallies = _rally_with_cut(teams, gap, reason)
+        assert played_on_hits(rallies, EventSeq(hits)) == [], (teams, gap, reason)
+
+
+def test_impossible_speeds_are_missing_not_measured():
+    from spovio_metrics.constants import BALL_SPEED_MAX_KMH, PLAYER_SPEED_MAX_KMH
+    from spovio_metrics.pipeline import _cap_speed
+
+    ball = _cap_speed(pd.Series([259.9 / 3.6, 153.1 / 3.6, np.nan]), BALL_SPEED_MAX_KMH)
+    assert np.isnan(ball[0]) and round(ball[1] * 3.6, 1) == 153.1 and np.isnan(ball[2])
+    player = _cap_speed(pd.Series([40 / 3.6, 25.8 / 3.6]), PLAYER_SPEED_MAX_KMH)
+    assert np.isnan(player[0]) and round(player[1] * 3.6, 1) == 25.8
+
+
+def test_unmeasured_values_are_none_never_zero():
+    from spovio_metrics.team import _empty_team, compute_team_coordination
+
+    empty = _empty_team("J1", "J2")
+    assert empty["effort_split"] == {"J1": None, "J2": None}
+    assert empty["avg_distance_m"] is None
+    only_j1 = pd.DataFrame({"frame": [0, 1], "player": ["J1", "J1"],
+                            "x_m": [5.0, 5.0], "y_m": [3.0, 3.0]})
+    assert compute_team_coordination(only_j1, "A")["avg_dist_m"] is None

@@ -16,6 +16,16 @@ SPRINT_MIN_FRAMES = 8  # 0.32 s
 # Sprints added to each partner before the sprint share enters the effort split
 # (few sprints give no real imbalance, see team._effort_split)
 EFFORT_SPRINT_PRIOR = 5
+# Above these speeds a value is a tracking error, not a measure: it is read
+# as missing (never shown, never averaged).  A padel player tops out near
+# 25 km/h; the fastest padel smashes are well under 180 km/h.
+PLAYER_SPEED_MAX_KMH = 30.0
+BALL_SPEED_MAX_KMH = 180.0
+# Play goes on after the point cut when at least PLAY_ON_MIN_HITS hits follow
+# each other, each by the other team within PLAY_ON_MAX_GAP_S (9 in 10
+# exchanges inside points are faster); ball pickups are 1-2 slow hits
+PLAY_ON_MAX_GAP_S = 3.0
+PLAY_ON_MIN_HITS = 3
 # Intensity buckets (m/s)
 INTENSITY_LOW = 1.5
 INTENSITY_HIGH = 3.5

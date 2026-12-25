@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import numpy as np
 import pandas as pd
 
@@ -141,7 +142,7 @@ def compute_shots(
         (hits["event"] == "player_hit") & (hits["player"].isin(team_players))
         & (in_rally_mask == True)  # noqa: E712
     ])
-    possession_pct = round(total / team_hits_total * 100, 1) if team_hits_total else 0.0
+    possession_pct = round(total / team_hits_total * 100, 1) if team_hits_total else None
 
     # --- hit aiming (from target_map X positions, seen by the hitter) ---
     # A player facing the other way has his drive side at the other x: the
@@ -158,7 +159,7 @@ def compute_shots(
             "center_pct": aim["center"],
         }
     else:
-        hit_aiming = {"drive_side_pct": 0, "backhand_side_pct": 0, "center_pct": 0}
+        hit_aiming = {"drive_side_pct": None, "backhand_side_pct": None, "center_pct": None}
 
     # --- average height over net (from the net_crossing after each hit) ---
     clearances = [
@@ -243,24 +244,53 @@ def _shown_end(status: str, x: float, y: float) -> tuple[float, float]:
 _END_EVENTS = ("floor_bounce", "wall_Y0", "wall_Y20", "wall_X0", "wall_X10", "net_hit", "player_hit")
 
 
-def _next_impact(hits: pd.DataFrame, pos: int, status: str, horizon: int) -> pd.Series | None:
-    """The shot's next impact within *horizon* rows after the hit.
+def _kmh_or_none(speed_ms) -> float | None:
+    """A ball speed in km/h, None when unknown (or capped as a tracking error)."""
+    v = _safe_float(speed_ms, math.nan)
+    return round(v * 3.6, 1) if math.isfinite(v) else None
+
+
+def _row_xy(row: pd.Series) -> tuple[float, float] | None:
+    """Court position of an event row, None when it is not known.
+
+    A hit without a ball position (a volley the 3D track lost) is placed at
+    the hitter, where the ball met the racket.  A missing value is never read
+    as 0: that drew shots into the (0, 0) corner.
+    """
+    for kx, ky in (("X", "Y"), ("player_X", "player_Y")):
+        x, y = _safe_float(row.get(kx), math.nan), _safe_float(row.get(ky), math.nan)
+        if math.isfinite(x) and math.isfinite(y) and not (x == 0 and y == 0):
+            return x, y
+        if row.get("event") != "player_hit":
+            break  # only a hit falls back to its player's position
+    return None
+
+
+def _next_impact(
+    hits: pd.DataFrame, pos: int, status: str, horizon: int,
+) -> tuple[pd.Series, tuple[float, float]] | None:
+    """The shot's next impact within *horizon* rows after the hit, with its position.
 
     A ball that touched the net but went on (net cord, the shot is in play)
     lands after the net_hit: its impact is the next bounce/glass/hit, not the
-    net.  Only a "balle au filet" ends on the net.
+    net.  Only a "balle au filet" ends on the net.  An impact without a known
+    position is skipped for the next one.
     """
-    net_row = None
+    net = None
     for fwd in range(1, min(len(hits) - pos, horizon)):
         candidate = hits.iloc[pos + fwd]
         ev = candidate["event"]
-        if ev == "net_hit" and status != "balle_au_filet":
-            if net_row is None:
-                net_row = candidate
+        if ev not in _END_EVENTS:
             continue
-        if ev in _END_EVENTS:
-            return candidate
-    return net_row
+        xy = _row_xy(candidate)
+        if xy is None:
+            continue
+        if ev == "net_hit" and status != "balle_au_filet":
+            if net is None:
+                net = (candidate, xy)
+            continue
+        return candidate, xy
+    return net
 
 
 def _trajectories(hits: pd.DataFrame, player: str, calls: dict[int, str]) -> list[dict]:
@@ -271,34 +301,26 @@ def _trajectories(hits: pd.DataFrame, player: str, calls: dict[int, str]) -> lis
         & (in_rally_mask == True)  # noqa: E712
     ]
     trajs = []
-    has_player_pos = "player_X" in hits.columns and "player_Y" in hits.columns
     for idx in player_hits.index:
         pos = hits.index.get_loc(idx)
         row = hits.iloc[pos]
-        raw_bx = row.get("X")
-        raw_by = row.get("Y")
-        sx = _safe_float(raw_bx)
-        sy = _safe_float(raw_by)
-        if has_player_pos and (pd.isna(raw_bx) or (sx == 0 and sy == 0)):
-            sx = _safe_float(row.get("player_X"))
-            sy = _safe_float(row.get("player_Y"))
-        if sx == 0 and sy == 0:
+        start = _row_xy(row)
+        if start is None:
             continue
+        sx, sy = start
 
         status = calls.get(pos, "incertain")
         end = _next_impact(hits, pos, status, 15)
         if end is None:
-            if pos + 1 >= len(hits):
-                continue
-            end = hits.iloc[pos + 1]
-        ex, ey = _shown_end(status, _safe_float(end.get("X")), _safe_float(end.get("Y")))
+            continue  # no impact with a known position: nothing true to draw
+        ex, ey = _shown_end(status, *end[1])
         trajs.append({
             "startX": round(sx, 2),
             "startY": round(sy, 2),
             "endX": round(ex, 2),
             "endY": round(ey, 2),
             "type": status,
-            "speed_kmh": round(_safe_float(row.get("speed_out_ms")) * 3.6, 1),
+            "speed_kmh": _kmh_or_none(row.get("speed_out_ms")),
             "is_fault": status in FAULT_STATUS,
             "t_s": round(_safe_float(row.get("t_s")), 2),
         })
@@ -322,7 +344,7 @@ def _target_map(
         status = calls.get(pos, "incertain")
         nxt = _next_impact(hits, pos, status, 10)
         if nxt is not None:
-            tx, ty = _shown_end(status, _safe_float(nxt.get("X")), _safe_float(nxt.get("Y")))
+            tx, ty = _shown_end(status, *nxt[1])
             targets.append({
                 "x": max(0.3, min(9.7, round(tx, 2))),
                 "y": max(0.3, min(19.7, round(ty, 2))),

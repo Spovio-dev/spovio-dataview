@@ -71,7 +71,7 @@ def _coach_tips(pos: dict, intens: dict, shots: dict) -> tuple[list[str], list[s
         strengths.append(f"Bonne régularité ({shots['valid_pct']}% de balles en jeu)")
     if pos.get("surface_pct", 0) > 65:
         strengths.append("Excellente couverture du terrain")
-    center_pct = shots.get("hit_aiming", {}).get("center_pct", 0)
+    center_pct = shots.get("hit_aiming", {}).get("center_pct") or 0
     if center_pct > 40:
         strengths.append(f"Jeu au centre pour sécuriser les échanges ({center_pct}% des frappes)")
     if intens.get("sprints", {}).get("count", 0) > 15:
@@ -80,7 +80,7 @@ def _coach_tips(pos: dict, intens: dict, shots: dict) -> tuple[list[str], list[s
         strengths.append("Frappes puissantes disponibles en arme")
 
     # Improvements
-    if pos.get("dist_to_net_m", 10) >= BACK_ZONE_M:
+    if (pos.get("dist_to_net_m") or 0) >= BACK_ZONE_M:
         improvements.append("Oser monter au filet après avoir lobé les adversaires")
     if intens.get("distribution", {}).get("eleve", 0) < 25:
         improvements.append("Augmenter les phases d'intensité élevée")

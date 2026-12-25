@@ -7,7 +7,9 @@ import pandas as pd
 
 from .common import _opponent, _safe_float
 from .constants import (
-    BALL_IN_PLAY_AFTER_HIT_S, COURT_WIDTH, FPS, PLAYER_TEAM, SECOND_SERVE_MAX_GAP_S,
+    BALL_IN_PLAY_AFTER_HIT_S, COURT_WIDTH, FPS, PLAY_ON_MAX_GAP_S, PLAY_ON_MIN_HITS,
+    PLAYER_TEAM,
+    SECOND_SERVE_MAX_GAP_S,
     SERVE_HIT_LEAD_S, SHOT_ERRORS,
 )
 from .events import EventSeq, FrameIndex, judge_shot
@@ -115,6 +117,49 @@ def compute_rally_outcomes(rallies: pd.DataFrame | None, seq: EventSeq) -> list[
             "doubt": shot.doubt,
         })
     return outcomes
+
+
+def played_on_hits(rallies: pd.DataFrame | None, seq: EventSeq) -> list[int]:
+    """Hits of a rally the AI detected that the point cut left out, while play went on.
+
+    The cut (events._mark_in_rally) ends a point at a net touch, a ball out
+    or a double bounce, and the AI may miss hits, so its rally can go on
+    after the cut.  Those hits are play when they form an exchange: at least
+    PLAY_ON_MIN_HITS of them in a row (after the point's own last hits), each
+    by the other team at most PLAY_ON_MAX_GAP_S after the previous one.  A
+    ball pickup between points is one or two slow hits, or leads into the
+    next serve: it is not counted.  Rallies rebuilt from
+    serves_all (``end_reason`` "estimated") are left alone, and these hits
+    never change the score.
+    """
+    if rallies is None or rallies.empty:
+        return []
+    max_gap = PLAY_ON_MAX_GAP_S * FPS
+    out: list[int] = []
+    for rally, f0, ef in _rally_spans(rallies):
+        if str(rally.get("end_reason", "")) == "estimated":
+            continue
+        lo, hi = seq.span(f0, ef)
+        chains: list[list[int]] = []
+        for k in range(lo, hi):
+            if not seq.is_hit(k):
+                continue
+            prev = chains[-1][-1] if chains else None
+            goes_on = (
+                prev is not None
+                and seq.frame[k] - seq.frame[prev] <= max_gap
+                and PLAYER_TEAM.get(str(seq.player[k])) != PLAYER_TEAM.get(str(seq.player[prev]))
+                and not (seq.in_rally[k] and not seq.in_rally[prev])  # a new point starts
+            )
+            if goes_on:
+                chains[-1].append(k)
+            else:
+                chains.append([k])
+        for chain in chains:
+            cut = [k for k in chain if not seq.in_rally[k]]
+            if len(cut) >= PLAY_ON_MIN_HITS:
+                out.extend(cut)
+    return out
 
 
 def ball_in_play_s(rallies: pd.DataFrame | None, seq: EventSeq) -> float:

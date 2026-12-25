@@ -102,19 +102,21 @@ def compute_team(
 
 
 def _empty_team(p1: str, p2: str) -> dict:
+    """No partner data: every value is missing (None), never a fake 0 or 50/50."""
+    none2 = {p1: None, p2: None}
     return {
-        "sync_score": 0,
-        "avg_distance_m": 0,
-        "formation_def_pct": 0,
-        "formation_off_pct": 0,
+        "sync_score": None,
+        "avg_distance_m": None,
+        "formation_def_pct": None,
+        "formation_off_pct": None,
         "distance_timeline": [],
         "optimal_band_m": [PARTNER_DIST_MIN, PARTNER_DIST_MAX],
-        "zone_distribution": {"optimal_5_7m": 0, "too_far_7m": 0, "too_close_5m": 0},
-        "effort_split": {p1: 50, p2: 50},
+        "zone_distribution": {"optimal_5_7m": None, "too_far_7m": None, "too_close_5m": None},
+        "effort_split": dict(none2),
         "effort_details": {
-            "frappes": {p1: 50, p2: 50},
-            "distance": {p1: 50, p2: 50},
-            "sprints": {p1: 50, p2: 50},
+            "frappes": dict(none2),
+            "distance": dict(none2),
+            "sprints": dict(none2),
         },
         "advice": "",
     }
@@ -196,7 +198,9 @@ def compute_team_coordination(
     f2 = pf[pf["player"] == p2][["frame", "x_m", "y_m"]].rename(columns={"x_m": "x2", "y_m": "y2"})
     merged = f1.merge(f2, on="frame")
     if merged.empty:
-        return {"avg_dist_m": 0, "x_spread_m": 0, "y_spread_m": 0, "both_net_pct": 0, "both_back_pct": 0}
+        # Partners never tracked together: not measured
+        return {"avg_dist_m": None, "x_spread_m": None, "y_spread_m": None,
+                "both_net_pct": None, "both_back_pct": None}
     merged["dist"] = np.sqrt((merged["x1"] - merged["x2"]) ** 2 + (merged["y1"] - merged["y2"]) ** 2)
     merged["x_spread"] = (merged["x1"] - merged["x2"]).abs()
     merged["y_spread"] = (merged["y1"] - merged["y2"]).abs()

@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .constants import FPS, PLAYER_SLOT, PLAYER_TEAM
+from .constants import BALL_SPEED_MAX_KMH, FPS, PLAYER_SLOT, PLAYER_SPEED_MAX_KMH, PLAYER_TEAM
 from .cross import compute_cross_csv
 from .enriched import compute_enriched
 from .events import EventSeq, FrameIndex, _mark_in_rally
@@ -15,7 +15,8 @@ from .points import (
 )
 from .position import _heatmap_cells, _performance_score, compute_position
 from .rallies import (
-    ball_in_play_s, compute_rally_outcomes, detect_second_serves, select_match_rallies,
+    ball_in_play_s, compute_rally_outcomes, detect_second_serves, played_on_hits,
+    select_match_rallies,
     split_first_serve_faults,
 )
 from .shots import compute_shots
@@ -71,7 +72,15 @@ def _prepare_hits(hits: pd.DataFrame, events: pd.DataFrame | None) -> pd.DataFra
         if col not in hits.columns:
             hits[col] = np.nan
     hits["t_s"] = pd.to_numeric(hits["t_s"], errors="coerce")
+    for col in ("speed_out_ms", "speed_in_ms"):
+        hits[col] = _cap_speed(hits[col], BALL_SPEED_MAX_KMH)
     return hits
+
+
+def _cap_speed(speed_ms: pd.Series, max_kmh: float) -> pd.Series:
+    """Speeds (m/s) above *max_kmh* are tracking errors: read as missing."""
+    speed_ms = pd.to_numeric(speed_ms, errors="coerce")
+    return speed_ms.where(~(speed_ms * 3.6 > max_kmh))
 
 
 def _add_far_team_rallies(
@@ -156,7 +165,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
     pf = pf.copy()
     pf["frame"] = pd.to_numeric(pf["frame"], errors="coerce")
     pf = pf.sort_values("frame", kind="stable").reset_index(drop=True)
-    pf["speed_ms"] = pd.to_numeric(pf.get("speed_ms"), errors="coerce")
+    pf["speed_ms"] = _cap_speed(pf.get("speed_ms"), PLAYER_SPEED_MAX_KMH)
     pf["t"] = pd.to_numeric(pf.get("t"), errors="coerce")
     # A file without times: rebuild them from the frame numbers
     pf["t"] = pf["t"].fillna(pf["frame"] / FPS)
@@ -184,9 +193,13 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
     # Hit-based metrics (shots, faults, possession, effort...) count the shots
     # of the match points, the same ones the score and the contribution use:
     # ball pickups between points are left out; missed 1st serves count.
+    # The hits of a rally the AI detected that the point cut left out are
+    # counted too (in play): the AI saw the rally go on.  The score is not
+    # changed by them.
     if outcomes or serve_faults:
         counted = np.zeros(len(hits), dtype=bool)
         counted[[k for o in outcomes + serve_faults for k in o["hit_positions"]]] = True
+        counted[played_on_hits(rallies, seq)] = True
         hits["in_rally"] = counted
         seq.in_rally = counted
 
@@ -273,7 +286,8 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
         summary_data[p] = summ
 
         # Player card for frontend
-        net_pct = round(100 - pos["dist_to_net_m"] / 10 * 100)
+        dist_net = pos["dist_to_net_m"]
+        net_pct = round(100 - dist_net / 10 * 100) if dist_net is not None else None
         player_cards.append({
             "player_slot": PLAYER_SLOT[p],
             "player_name": f"Player {PLAYER_SLOT[p]}",

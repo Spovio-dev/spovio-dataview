@@ -13,6 +13,9 @@ from .constants import FPS, NET_Y, NET_ZONE_M, PLAYER_TEAM
 from .events import EventSeq, FrameIndex
 
 
+# Fewer than 4 rallies: no first/second half to compare (None = not measured)
+_NO_FATIGUE = {"first_half_kmh": None, "second_half_kmh": None, "change_pct": None}
+
 def compute_cross_csv(
     fidx: FrameIndex,
     seq: EventSeq,
@@ -47,9 +50,10 @@ def compute_cross_csv(
                 reaction_times.append((frames[j] - hf) / FPS)
                 break
     result["reaction_time"] = {
-        "avg_s": round(float(np.mean(reaction_times)), 2) if reaction_times else 0,
-        "min_s": round(float(np.min(reaction_times)), 2) if reaction_times else 0,
-        "max_s": round(float(np.max(reaction_times)), 2) if reaction_times else 0,
+        # None: not measured (never shown as 0 s)
+        "avg_s": round(float(np.mean(reaction_times)), 2) if reaction_times else None,
+        "min_s": round(float(np.min(reaction_times)), 2) if reaction_times else None,
+        "max_s": round(float(np.max(reaction_times)), 2) if reaction_times else None,
         "samples": len(reaction_times),
     }
 
@@ -98,16 +102,15 @@ def compute_cross_csv(
             first_half = float(np.mean(speeds_per_rally[:mid]))
             second_half = float(np.mean(speeds_per_rally[mid:]))
             change_pct = round((second_half - first_half) / max(first_half, 0.01) * 100, 1)
+            result["fatigue"] = {
+                "first_half_kmh": round(first_half * 3.6, 1),
+                "second_half_kmh": round(second_half * 3.6, 1),
+                "change_pct": change_pct,
+            }
         else:
-            first_half = second_half = 0.0
-            change_pct = 0.0
-        result["fatigue"] = {
-            "first_half_kmh": round(first_half * 3.6, 1),
-            "second_half_kmh": round(second_half * 3.6, 1),
-            "change_pct": change_pct,
-        }
+            result["fatigue"] = dict(_NO_FATIGUE)
     else:
-        result["fatigue"] = {"first_half_kmh": 0, "second_half_kmh": 0, "change_pct": 0}
+        result["fatigue"] = dict(_NO_FATIGUE)
 
     # ---- Ball height: highest point of the ball in the 30 frames after each hit ----
     if ball is not None and not ball.empty and "Z_m" in ball.columns:
@@ -124,12 +127,12 @@ def compute_cross_csv(
                 heights.append(float(np.nanmax(arc)))
         high_count = sum(1 for h in heights if h > 3.0)
         result["ball_height"] = {
-            "avg_max_m": round(float(np.mean(heights)), 2) if heights else 0,
-            "high_ball_pct": _pct(high_count, len(heights)),
+            "avg_max_m": round(float(np.mean(heights)), 2) if heights else None,
+            "high_ball_pct": _pct(high_count, len(heights)) if heights else None,
             "total_analyzed": len(heights),
         }
     else:
-        result["ball_height"] = {"avg_max_m": 0, "high_ball_pct": 0, "total_analyzed": 0}
+        result["ball_height"] = {"avg_max_m": None, "high_ball_pct": None, "total_analyzed": 0}
 
     # ---- Serve+1: what the server does in the second after serving ----
     # On the points the player served (the Services count of the Service tab)
@@ -150,10 +153,10 @@ def compute_cross_csv(
                 if post_dist < pre_dist - 1:
                     to_net += 1
         result["serve_plus_one"] = {
-            "avg_speed_kmh": round(float(np.mean(post_speeds)) * 3.6, 1) if post_speeds else 0,
+            "avg_speed_kmh": round(float(np.mean(post_speeds)) * 3.6, 1) if post_speeds else None,
             "net_approach_pct": _pct(to_net, len(served)),
         }
     else:
-        result["serve_plus_one"] = {"avg_speed_kmh": 0, "net_approach_pct": 0}
+        result["serve_plus_one"] = {"avg_speed_kmh": None, "net_approach_pct": None}
 
     return result
