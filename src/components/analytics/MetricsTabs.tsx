@@ -1,5 +1,6 @@
 import { MapPin, Zap, Target, Users, BarChart3, TrendingUp, Crosshair } from 'lucide-react';
 import { motion } from 'framer-motion';
+import { IS_PRODUCTION } from '@/lib/displayMode';
 
 export type TabType = 'position' | 'intensity' | 'shots' | 'contribution' | 'serve_returns' | 'team' | 'summary';
 
@@ -9,15 +10,19 @@ interface MetricsTabsProps {
   embeddedInHeader?: boolean;
 }
 
-const tabs = [
-  { id: 'position' as TabType, label: 'Position', shortLabel: 'Pos.', icon: MapPin, badge: 12 },
-  { id: 'intensity' as TabType, label: 'Intensité', shortLabel: 'Intens.', icon: Zap, badge: 8 },
-  { id: 'shots' as TabType, label: 'Frappes', shortLabel: 'Frappes', icon: Target, badge: 24 },
-  { id: 'contribution' as TabType, label: 'Contribution', shortLabel: 'Contrib.', icon: TrendingUp, badge: 6 },
-  { id: 'serve_returns' as TabType, label: 'Service', shortLabel: 'Service', icon: Crosshair, badge: 6 },
-  { id: 'team' as TabType, label: 'Équipe', shortLabel: 'Équipe', icon: Users, badge: 6 },
-  { id: 'summary' as TabType, label: 'Résumé', shortLabel: 'Résumé', icon: BarChart3, badge: 5 },
+const ALL_TABS = [
+  { id: 'position' as TabType, label: 'Position', shortLabel: 'Pos.', icon: MapPin },
+  { id: 'intensity' as TabType, label: 'Intensité', shortLabel: 'Intens.', icon: Zap },
+  { id: 'shots' as TabType, label: 'Frappes', shortLabel: 'Frappes', icon: Target },
+  { id: 'contribution' as TabType, label: 'Contribution', shortLabel: 'Contrib.', icon: TrendingUp },
+  { id: 'serve_returns' as TabType, label: 'Service', shortLabel: 'Service', icon: Crosshair },
+  { id: 'team' as TabType, label: 'Équipe', shortLabel: 'Équipe', icon: Users },
+  { id: 'summary' as TabType, label: 'Résumé', shortLabel: 'Résumé', icon: BarChart3 },
 ];
+
+// Contribution rests on the point outcomes (who won each point): hidden in production
+export const VISIBLE_TABS = IS_PRODUCTION ? ALL_TABS.filter((t) => t.id !== 'contribution') : ALL_TABS;
+const tabs = VISIBLE_TABS;
 
 export function MetricsTabs({ activeTab, onTabChange, embeddedInHeader = false }: MetricsTabsProps) {
   const content = (
@@ -75,15 +80,6 @@ export function MetricsTabs({ activeTab, onTabChange, embeddedInHeader = false }
               >
                 <Icon className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                 <span>{tab.label}</span>
-                <span
-                  className={`flex items-center justify-center w-4 h-4 sm:w-5 sm:h-5 rounded-full text-[9px] sm:text-[10px] font-bold shadow-xs ${
-                    isActive 
-                      ? 'bg-primary text-primary-foreground' 
-                      : 'bg-muted text-muted-foreground'
-                  }`}
-                >
-                  {tab.badge}
-                </span>
 
                 {isActive && (
                   <motion.div

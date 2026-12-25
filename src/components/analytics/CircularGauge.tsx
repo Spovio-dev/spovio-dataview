@@ -2,9 +2,11 @@ import { motion } from 'framer-motion';
 import { Gauge } from 'lucide-react';
 import { InfoPopup } from './InfoPopup';
 import { SECTION_INFO } from './sectionInfo';
+import { MISSING, isMeasured } from '@/lib/displayMode';
 
 interface CircularGaugeProps {
-  value: number;
+  /** null: not measured ("—") */
+  value: number | null;
   label: string;
   distribution?: { faible: number; moyen: number; eleve: number };
 }
@@ -16,7 +18,7 @@ export function CircularGauge({ value, label, distribution }: CircularGaugeProps
     return '#00F2FE';
   };
 
-  const color = getColor(value);
+  const color = getColor(value ?? 0);
   const radius = 34;
   const circumference = 2 * Math.PI * radius;
   const clamped = Math.min(100, Math.max(0, value || 0));
@@ -39,7 +41,9 @@ export function CircularGauge({ value, label, distribution }: CircularGaugeProps
           <Gauge className="w-4 h-4 text-white" />
           <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>{label}</span>
         </div>
-        <InfoPopup {...SECTION_INFO.intensite} />
+        <div className="flex items-center gap-1.5">
+          <InfoPopup {...SECTION_INFO.intensite} />
+        </div>
       </div>
       <div className="p-4 flex items-center gap-4">
         {/* Compact gauge */}
@@ -62,9 +66,9 @@ export function CircularGauge({ value, label, distribution }: CircularGaugeProps
           </svg>
           <div className="absolute inset-0 flex flex-col items-center justify-center">
             <span className="text-3xl font-bold leading-none" style={{ fontFamily: 'Bebas Neue, sans-serif', color }}>
-              {value}
+              {isMeasured(value) ? value : MISSING}
             </span>
-            <span className="text-[10px] text-muted-foreground">/ 100</span>
+            {isMeasured(value) && <span className="text-[10px] text-muted-foreground">/ 100</span>}
           </div>
         </div>
 

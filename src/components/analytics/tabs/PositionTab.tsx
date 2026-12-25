@@ -8,6 +8,7 @@ import { Heatmap } from '../Heatmap';
 import { InfoPopup } from '../InfoPopup';
 import { SECTION_INFO } from '../sectionInfo';
 import type { MatchAnalytics, TimelinePoint } from '@/types/analytics';
+import { IS_PRODUCTION, fmt, isMeasured } from '@/lib/displayMode';
 
 interface PositionTabProps {
   player: AnalyticsPlayer;
@@ -31,16 +32,16 @@ export function PositionTab({ player, players, onSelectPlayer, analyticsData }: 
     if (realPos) {
       return {
         timelineData: realPos.timeline ?? [],
-        surfaceCoverage: `${realPos.surface_pct}%`,
-        netDistance: `${realPos.dist_to_net_m} m`,
+        surfaceCoverage: fmt(realPos.surface_pct, '%'),
+        netDistance: fmt(realPos.dist_to_net_m, 'm'),
         avgSpeed: realPos.speed_avg_kmh,
       };
     }
 
     return {
       timelineData: [],
-      surfaceCoverage: '-',
-      netDistance: '-',
+      surfaceCoverage: fmt(null),
+      netDistance: fmt(null),
       avgSpeed: undefined as number | undefined,
     };
   }, [realPos]);
@@ -108,20 +109,22 @@ export function PositionTab({ player, players, onSelectPlayer, analyticsData }: 
                   <div className="grid grid-cols-3 gap-0.5 sm:gap-1 mb-1.5 sm:mb-2 text-center bg-muted/30 p-1 sm:p-1.5 rounded-lg border border-border/40">
                     <div>
                       <Navigation className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-cyan-500 mx-auto mb-0.5" />
-                      <div className="text-xs sm:text-base font-extrabold leading-none text-foreground">{p.distance}</div>
+                      <div className="text-xs sm:text-base font-extrabold leading-none text-foreground">{fmt(p.distance)}</div>
                       <div className="text-[9px] sm:text-[10px] text-muted-foreground mt-0.5">km</div>
                     </div>
                     <div>
                       <Zap className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-primary mx-auto mb-0.5" />
-                      <div className="text-xs sm:text-base font-extrabold leading-none text-foreground">{p.maxSpeed}</div>
+                      <div className="text-xs sm:text-base font-extrabold leading-none text-foreground">{fmt(p.maxSpeed)}</div>
                       <div className="text-[9px] sm:text-[10px] text-muted-foreground mt-0.5">km/h</div>
                     </div>
                     <div>
                       <Target className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-emerald-500 mx-auto mb-0.5" />
-                      <div className="text-xs sm:text-base font-extrabold leading-none text-foreground">{p.shots}</div>
+                      <div className="text-xs sm:text-base font-extrabold leading-none text-foreground">{fmt(p.shots)}</div>
                       <div className="text-[9px] sm:text-[10px] text-muted-foreground mt-0.5">frappes</div>
                     </div>
                   </div>
+                  {/* Performance: a mix of other values with arbitrary weights, hidden in production */}
+                  {!IS_PRODUCTION && isMeasured(p.performanceScore) && (
                   <div className="bg-muted/40 rounded-lg p-1 sm:p-1.5">
                     <div className="flex items-center justify-between mb-0.5 text-[9px] sm:text-[10px]">
                       <span className="text-muted-foreground font-medium">Performance</span>
@@ -136,6 +139,7 @@ export function PositionTab({ player, players, onSelectPlayer, analyticsData }: 
                       />
                     </div>
                   </div>
+                  )}
                 </div>
               </motion.div>
             );
@@ -158,18 +162,18 @@ export function PositionTab({ player, players, onSelectPlayer, analyticsData }: 
         <MetricCard
           icon={<Activity className="w-5 h-5 text-primary" />}
           label="Distance"
-          value={`${player.distance} km`}
+          value={fmt(player.distance, 'km')}
           subValue="Totale"
-          badge={{ text: avgSpeed ? `Moy. ${avgSpeed} km/h` : '-', trend: 'up' }}
+          badge={{ text: `Moy. ${fmt(avgSpeed, 'km/h')}` }}
           color="cyan"
           infoKey="distance"
         />
         <MetricCard
           icon={<TrendingUp className="w-5 h-5 text-primary" />}
           label="Vitesse"
-          value={`${player.maxSpeed} km/h`}
+          value={fmt(player.maxSpeed, 'km/h')}
           subValue="Max"
-          badge={{ text: avgSpeed ? `${avgSpeed} km/h` : '-', label: 'Moyenne' }}
+          badge={{ text: fmt(avgSpeed, 'km/h'), label: 'Moyenne' }}
           color="cyan"
           infoKey="vitesse"
         />
@@ -178,7 +182,9 @@ export function PositionTab({ player, players, onSelectPlayer, analyticsData }: 
           label="Surface"
           value={surfaceCoverage}
           subValue="Couverte"
-          badge={{ text: realPos ? (realPos.surface_pct >= 50 ? 'Élevée' : realPos.surface_pct >= 30 ? 'Moyenne' : 'Faible') : '-', trend: realPos ? (realPos.surface_pct >= 50 ? 'trophy' : 'check') : 'check' }}
+          badge={isMeasured(realPos?.surface_pct)
+            ? { text: realPos.surface_pct >= 50 ? 'Élevée' : realPos.surface_pct >= 30 ? 'Moyenne' : 'Faible' }
+            : undefined}
           color="emerald"
           infoKey="surface"
         />
@@ -187,7 +193,9 @@ export function PositionTab({ player, players, onSelectPlayer, analyticsData }: 
           label="Distance"
           value={netDistance}
           subValue="au Filet"
-          badge={{ text: realPos ? (ROLE_BADGE[realPos.role] ?? (realPos.dist_to_net_m < 3 ? 'Filet' : realPos.dist_to_net_m < 6 ? 'Mi-court' : 'Fond')) : 'Optimal', trend: 'check' }}
+          badge={realPos && (ROLE_BADGE[realPos.role] || isMeasured(realPos.dist_to_net_m))
+            ? { text: ROLE_BADGE[realPos.role] ?? (realPos.dist_to_net_m! < 3 ? 'Filet' : realPos.dist_to_net_m! < 6 ? 'Mi-court' : 'Fond') }
+            : undefined}
           color="emerald"
           infoKey="distance_filet"
         />

@@ -6,10 +6,11 @@ export interface AnalyticsPlayer {
   name: string;
   team: 'A' | 'B';
   position: string;
-  distance: number;
-  maxSpeed: number;
-  shots: number;
-  performanceScore: number;
+  /** null: not measured (shown as "—") */
+  distance: number | null;
+  maxSpeed: number | null;
+  shots: number | null;
+  performanceScore: number | null;
   isUser?: boolean;
   playerId?: string;
 }

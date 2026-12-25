@@ -7,6 +7,7 @@ import { MetricCard } from '../MetricCard';
 import { InfoPopup } from '../InfoPopup';
 import { SECTION_INFO } from '../sectionInfo';
 import type { MatchAnalytics } from '@/types/analytics';
+import { IS_PRODUCTION, fmt } from '@/lib/displayMode';
 
 
 interface ServeReturnsTabProps {
@@ -27,8 +28,8 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
     const ret = data?.returns;
     return {
       serveCount: srv?.total ?? 0,
-      avgServeSpeed: srv?.avg_speed_kmh ?? 0,
-      maxServeSpeed: srv?.max_speed_kmh ?? 0,
+      avgServeSpeed: srv?.avg_speed_kmh || null,
+      maxServeSpeed: srv?.max_speed_kmh || null,
       serveWinnersPct: srv?.winners_pct ?? 0,
       firstServePct: srv?.first_serve_pct ?? 0,
       secondServeCount: srv?.second_serve_count ?? 0,
@@ -81,22 +82,24 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
           label="Services"
           value={`${serveCount}`}
           subValue="Total services effectués"
-          badge={{ text: `${serveWinnersPct}% winners`, trend: 'trophy' }}
+          // Winners rest on the point outcomes: hidden in production
+          badge={IS_PRODUCTION ? undefined : { text: `${serveWinnersPct}% winners`, trend: 'trophy' }}
           color="primary"
           infoKey="services_total"
         />
         <MetricCard
           icon={<Gauge className="w-4 h-4 text-emerald-500" />}
           label="Vitesse Moy. Service"
-          value={`${avgServeSpeed} km/h`}
+          value={fmt(avgServeSpeed, 'km/h')}
           subValue="Vitesse de sortie moyenne"
-          badge={{ text: `Max: ${maxServeSpeed} km/h`, trend: 'up' }}
+          badge={{ text: `Max : ${fmt(maxServeSpeed, 'km/h')}` }}
           color="emerald"
           infoKey="vitesse_service"
         />
       </div>
 
-      {/* 1st / 2nd Serve Breakdown */}
+      {/* 1st / 2nd Serve Breakdown: rests on the serve fault detection, hidden in production */}
+      {!IS_PRODUCTION && (
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -151,6 +154,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
         </div>
         </div>
       </motion.div>
+      )}
 
       {/* Serve Aiming */}
       <motion.div
@@ -164,7 +168,9 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
             <Target className="w-4 h-4 text-white" />
             <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Direction du Service</span>
           </div>
-          <InfoPopup {...SECTION_INFO.direction_service} />
+          <div className="flex items-center gap-1.5">
+            <InfoPopup {...SECTION_INFO.direction_service} />
+          </div>
         </div>
         <div className="p-6">
         <div className="space-y-4">
@@ -206,11 +212,14 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
           <InfoPopup {...SECTION_INFO.retours_service} />
         </div>
         <div className="p-6">
-        <div className="mb-4 bg-rose-500/10 rounded-xl p-3 flex items-center justify-between">
-          <span className="text-xs font-semibold text-muted-foreground uppercase">Erreurs au retour</span>
-          <span className="text-lg font-extrabold text-rose-500">{returnErrorsPct}%</span>
-        </div>
-        <h4 className="text-xs font-bold text-muted-foreground uppercase mb-3" style={{ fontFamily: 'Montserrat, sans-serif' }}>Type de retour</h4>
+        {/* Return errors rest on the point outcomes: hidden in production */}
+        {!IS_PRODUCTION && (
+          <div className="mb-4 bg-rose-500/10 rounded-xl p-3 flex items-center justify-between">
+            <span className="text-xs font-semibold text-muted-foreground uppercase">Erreurs au retour</span>
+            <span className="text-lg font-extrabold text-rose-500">{returnErrorsPct}%</span>
+          </div>
+        )}
+        <h4 className="text-xs font-bold text-muted-foreground uppercase mb-3 flex items-center gap-1.5" style={{ fontFamily: 'Montserrat, sans-serif' }}>Type de retour {returnCount > 0 && <span className="normal-case font-medium">({returnCount} retours)</span>}</h4>
         <div className="h-36">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={returnData} layout="vertical" barSize={20}>
@@ -250,11 +259,11 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
           <div className="p-6">
           <div className="grid grid-cols-2 gap-3">
             <div className="bg-emerald-500/10 rounded-xl p-4 text-center">
-              <p className="text-2xl font-extrabold text-emerald-500">{data.serve_plus_one.net_approach_pct}%</p>
+              <p className="text-2xl font-extrabold text-emerald-500">{fmt(data.serve_plus_one.net_approach_pct, '%')}</p>
               <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Montée au filet</p>
             </div>
             <div className="bg-cyan-500/10 rounded-xl p-4 text-center">
-              <p className="text-2xl font-extrabold text-cyan-500">{data.serve_plus_one.avg_speed_kmh} km/h</p>
+              <p className="text-2xl font-extrabold text-cyan-500">{fmt(data.serve_plus_one.avg_speed_kmh, 'km/h')}</p>
               <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Vitesse moy. après service</p>
             </div>
           </div>
@@ -320,7 +329,9 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
                     <BarChart3 className="w-4 h-4 text-white" />
                     <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Structure des Rallies</span>
                   </div>
-                  <InfoPopup {...SECTION_INFO.structure_rallies} />
+                  <div className="flex items-center gap-1.5">
+                    <InfoPopup {...SECTION_INFO.structure_rallies} />
+                  </div>
                 </div>
                 <div className="p-6 space-y-4">
                 {(rallyLen?.avg_exchanges ?? 0) > 0 && (

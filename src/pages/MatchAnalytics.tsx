@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useParams, Navigate, Link } from 'react-router-dom';
 import { MatchHeader } from '@/components/analytics/MatchHeader';
 import { AnalyticsPlayer } from '@/components/analytics/PlayerSelector';
-import { TabType } from '@/components/analytics/MetricsTabs';
+import { TabType, VISIBLE_TABS } from '@/components/analytics/MetricsTabs';
 import { PositionTab } from '@/components/analytics/tabs/PositionTab';
 import { IntensityTab } from '@/components/analytics/tabs/IntensityTab';
 import { ShotsTab } from '@/components/analytics/tabs/ShotsTab';
@@ -24,10 +24,10 @@ function toAnalyticsPlayer(p: PlayerCard, idx: number): AnalyticsPlayer {
     name: String(p.player_name || `Player ${slot}`).toUpperCase(),
     team: p.team || (idx < 2 ? 'A' : 'B'),
     position: p.position_data?.role || '—',
-    distance: p.movement_data?.distance_km ?? 0,
-    maxSpeed: p.movement_data?.max_speed_kmh ?? 0,
-    shots: p.shots_data?.total_shots ?? 0,
-    performanceScore: p.overall_score ?? 0,
+    distance: p.movement_data?.distance_km ?? null,
+    maxSpeed: p.movement_data?.max_speed_kmh ?? null,
+    shots: p.shots_data?.total_shots ?? null,
+    performanceScore: p.overall_score ?? null,
     playerId: p.player_id || `J${slot}`,
   };
 }
@@ -99,6 +99,8 @@ export default function MatchAnalytics() {
   }
 
   const analytics = analyticsQuery.data.analytics;
+  // A tab hidden in this display mode is never shown
+  const shownTab: TabType = VISIBLE_TABS.some((t) => t.id === activeTab) ? activeTab : 'position';
 
   if (!activePlayer) {
     return (
@@ -124,23 +126,22 @@ export default function MatchAnalytics() {
         matchTitle={matchTitle}
         location={locationStr}
         duration={formattedDuration}
-        intensityScore={activePlayer.performanceScore}
-        activeTab={activeTab}
+                activeTab={shownTab}
         onTabChange={(tab) => { setActiveTab(tab); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
       />
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
         <AnimatePresence mode="wait">
           <motion.div
-            key={`${activeTab}-${activePlayer.id}-${matchId}`}
+            key={`${shownTab}-${activePlayer.id}-${matchId}`}
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -15 }}
             transition={{ duration: 0.25 }}
             className="w-full"
           >
-            <TabErrorBoundary key={`eb-${activeTab}-${activePlayer.id}`}>
-              {activeTab === 'position' && (
+            <TabErrorBoundary key={`eb-${shownTab}-${activePlayer.id}`}>
+              {shownTab === 'position' && (
                 <PositionTab
                   player={activePlayer}
                   players={playersList}
@@ -148,12 +149,12 @@ export default function MatchAnalytics() {
                   analyticsData={analytics}
                 />
               )}
-              {activeTab === 'intensity' && <IntensityTab player={activePlayer} analyticsData={analytics} />}
-              {activeTab === 'shots' && <ShotsTab player={activePlayer} analyticsData={analytics} />}
-              {activeTab === 'contribution' && <ContributionTab player={activePlayer} analyticsData={analytics} />}
-              {activeTab === 'serve_returns' && <ServeReturnsTab player={activePlayer} analyticsData={analytics} />}
-              {activeTab === 'team' && <TeamTab player={activePlayer} analyticsData={analytics} />}
-              {activeTab === 'summary' && <SummaryTab player={activePlayer} analyticsData={analytics} />}
+              {shownTab === 'intensity' && <IntensityTab player={activePlayer} analyticsData={analytics} />}
+              {shownTab === 'shots' && <ShotsTab player={activePlayer} analyticsData={analytics} />}
+              {shownTab === 'contribution' && <ContributionTab player={activePlayer} analyticsData={analytics} />}
+              {shownTab === 'serve_returns' && <ServeReturnsTab player={activePlayer} analyticsData={analytics} />}
+              {shownTab === 'team' && <TeamTab player={activePlayer} analyticsData={analytics} />}
+              {shownTab === 'summary' && <SummaryTab player={activePlayer} analyticsData={analytics} />}
             </TabErrorBoundary>
           </motion.div>
         </AnimatePresence>

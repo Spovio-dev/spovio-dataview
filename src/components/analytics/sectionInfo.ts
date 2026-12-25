@@ -1,4 +1,7 @@
-/** Help texts shown by <InfoPopup />, one entry per analytics section. */
+import { IS_PRODUCTION } from '@/lib/displayMode';
+
+/** Help texts shown by <InfoPopup />, one entry per analytics section.
+ *  In production mode, texts never mention what is hidden (shot status, score, stroke types). */
 export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] }> = {
   heatmap: {
     title: 'Heatmap Terrain',
@@ -83,7 +86,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   intensite: {
     title: 'Intensité de Jeu',
     paragraphs: [
-      'Votre score global d\'intensité calculé à partir de votre vitesse, vos accélérations, vos sprints et votre charge physique.',
+      'Votre indice d\'intensité, de 0 à 100, calculé à partir de votre vitesse, vos accélérations, vos sprints et votre charge physique. C\'est un ordre de grandeur, utile pour comparer vos matchs, pas une mesure.',
       'La distribution Faible/Moyen/Élevé montre le pourcentage de temps que vous avez passé à chaque niveau d\'effort.',
     ],
   },
@@ -126,7 +129,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   trajectoires: {
     title: 'Trajectoires & Cibles Adverses',
     paragraphs: [
-      'Visualisation de toutes vos trajectoires de frappe sur le terrain. Les couleurs indiquent le type de résultat.',
+      'Chaque flèche va de votre frappe au premier impact de la balle (sol, vitre ou joueur). Les couleurs indiquent le résultat de la frappe.',
       'Identifiez vos schémas de jeu, les zones que vous ciblez le plus et vos tendances tactiques.',
     ],
   },
@@ -141,7 +144,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
     title: 'Vitesse de Frappe',
     paragraphs: [
       'Votre vitesse moyenne et maximale de sortie de balle après la frappe. Le max représente votre frappe la plus rapide.',
-      'La vitesse de frappe dépend du type de coup : smash > bandeja > volée > lob.',
+      'D\'après le suivi de balle de l\'IA : un ordre de grandeur plutôt qu\'une mesure exacte. Les vitesses impossibles (plus de 180 km/h) sont écartées.',
     ],
   },
   reaction_frappe: {
@@ -154,7 +157,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   direction_possession: {
     title: 'Direction & Possession',
     paragraphs: [
-      'Répartition de la direction de vos frappes (côté drive, côté revers, centre) et votre pourcentage de possession de balle.',
+      'Votre part des frappes de votre équipe (possession), et où retombent vos frappes vues depuis votre côté : vers la droite, au centre ou vers la gauche (d\'après l\'impact de la balle).',
       'La hauteur moyenne au-dessus du filet indique si votre jeu est plutôt offensif (bas) ou défensif (haut/lobs).',
     ],
   },
@@ -176,7 +179,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   ciblage: {
     title: 'Ciblage Adversaire',
     paragraphs: [
-      'Analyse de la répartition de vos frappes dirigées vers chaque adversaire.',
+      'Répartition de vos frappes dirigées vers chaque adversaire (d\'après l\'impact de la balle et la position des adversaires).',
       'Identifiez votre stratégie de ciblage : visez-vous l\'adversaire le plus faible ou exploitez-vous les espaces entre eux ?',
     ],
   },
@@ -221,14 +224,14 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
     title: 'Services',
     paragraphs: [
       'Nombre total de services que vous avez effectués pendant le match.',
-      'Le pourcentage de winners indique vos aces et services non retournés par l\'adversaire.',
+      ...(IS_PRODUCTION ? [] : ['Le pourcentage de winners indique vos aces et services non retournés par l\'adversaire.']),
     ],
   },
   vitesse_service: {
     title: 'Vitesse Moyenne de Service',
     paragraphs: [
       'Votre vitesse de sortie moyenne au service, calculée à partir de la trajectoire de la balle après votre impact.',
-      'La vitesse max correspond à votre service le plus rapide du match.',
+      'La vitesse max correspond à votre service le plus rapide du match. D\'après le suivi de balle de l\'IA : un ordre de grandeur plutôt qu\'une mesure exacte.',
     ],
   },
   premier_deuxieme_service: {
@@ -242,14 +245,14 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
     title: 'Direction du Service',
     paragraphs: [
       'Répartition de la direction de vos services : Au T (centre), Au Corps (sur le receveur), Au Mur (vers le mur latéral).',
-      'Variez vos directions pour rendre votre service moins prévisible pour l\'adversaire.',
+      'Variez vos directions pour rendre votre service moins prévisible pour l\'adversaire. D\'après le suivi de balle de l\'IA : un ordre de grandeur plutôt qu\'une mesure exacte.',
     ],
   },
   retours_service: {
     title: 'Retours de Service',
     paragraphs: [
-      'Analyse de la qualité de vos retours de service. Le taux d\'erreurs au retour montre votre difficulté à renvoyer les services adverses.',
-      'Le type de retour (lob, drive, amortie) influence la suite de l\'échange.',
+      ...(IS_PRODUCTION ? [] : ['Le taux d\'erreurs au retour montre votre difficulté à renvoyer les services adverses.']),
+      'Le type de retour (plat, lob court, lob long) est déduit de la trajectoire de la balle ; il influence la suite de l\'échange.',
     ],
   },
   service_plus_un: {
@@ -270,7 +273,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
     title: 'Structure des Rallies',
     paragraphs: [
       'Nombre moyen et maximum d\'échanges (passages du filet) par point, et part des points courts (3 échanges ou moins) et longs (plus de 6).',
-      'Des points longs demandent plus d\'endurance ; des points courts montrent un jeu qui conclut vite (ou des fautes précoces).',
+      'Des points longs demandent plus d\'endurance ; des points courts montrent un jeu qui conclut vite. L\'IA peut manquer des passages du filet.',
     ],
   },
   metriques_cles: {
@@ -312,7 +315,9 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   meilleures_stats: {
     title: 'Vos Meilleures Stats',
     paragraphs: [
-      'Les 3 indicateurs où vous avez le mieux performé dans ce match, avec une évaluation qualitative.',
+      IS_PRODUCTION
+        ? 'Vos indicateurs clés du match, avec une évaluation qualitative.'
+        : 'Les 3 indicateurs où vous avez le mieux performé dans ce match, avec une évaluation qualitative.',
       'Chaque indicateur est comparé à une moyenne de référence pour évaluer votre niveau.',
     ],
   },

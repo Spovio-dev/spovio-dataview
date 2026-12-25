@@ -1,12 +1,13 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { motion } from 'framer-motion';
-import { Target, Clock, Flame, Zap, Wind, Activity, RotateCw } from 'lucide-react';
+import { Target, Clock, Flame, Zap, Wind, Activity, RotateCw, Play, Pause } from 'lucide-react';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
 import { InfoPopup } from '../InfoPopup';
 import { SECTION_INFO } from '../sectionInfo';
 import type { MatchAnalytics, Trajectory } from '@/types/analytics';
 import { statusLabel, trajectoryColor } from '@/lib/shotStatus';
+import { IS_PRODUCTION, MISSING, fmt, isMeasured } from '@/lib/displayMode';
 
 interface TrajectoryItem {
   id: string;
@@ -29,7 +30,6 @@ interface CategoryMeta {
   id: string;
   label: string;
   trajectories: TrajectoryItem[];
-  cards: { title: string; value: string; badge: string; badgeBg: string; badgeText: string }[];
 }
 
 
@@ -238,6 +238,10 @@ function PadelCourtCanvas({ isHorizontal, trajectories }: PadelCourtCanvasProps)
   );
 }
 
+/** The match replay on opening the tab: shots appear in time order. */
+const REPLAY_MS = 8000;
+const REPLAY_START_DELAY_MS = 500;
+
 interface ShotsTabProps {
   player: AnalyticsPlayer;
   analyticsData?: MatchAnalytics;
@@ -271,7 +275,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
   const realData = analyticsData?.shots?.[playerId];
 
   const { dynamicShotData, dynamicCategoryMap, maxSmashStr, avgSpeedStr, bounceToHitAvg, bounceToHitMin, realTopShots, totalShots, hasRealTrajectories, matchDuration } = useMemo(() => {
-    const total = realData?.total || player.shots || 0;
+    const total = realData?.total ?? player.shots ?? 0;
 
     // Real counts per zone (they sum to the total shots)
     const hz = realData?.hit_zone;
@@ -282,15 +286,15 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
     ] : [];
 
     const map: Record<string, CategoryMeta> = {
-      all: { id: 'all', label: `Toutes les trajectoires (0)`, trajectories: [], cards: [] },
+      all: { id: 'all', label: `Toutes les trajectoires (0)`, trajectories: [] },
     };
 
-    const maxSmash = realData?.speed_max_kmh ? Math.round(realData.speed_max_kmh) : 0;
-    const avgSpd = realData?.speed_avg_kmh ? Math.round(realData.speed_avg_kmh) : 0;
+    const maxSmash = realData?.speed_max_kmh ? Math.round(realData.speed_max_kmh) : null;
+    const avgSpd = realData?.speed_avg_kmh ? Math.round(realData.speed_avg_kmh) : null;
 
     // Ball's previous bounce (or net crossing) → player's hit: time available to play the ball
-    const bthAvg = realData?.bounce_to_hit_avg_s ? `${realData.bounce_to_hit_avg_s} s` : '-';
-    const bthMin = realData?.bounce_to_hit_min_s ? `${realData.bounce_to_hit_min_s} s` : '-';
+    const bthAvg = realData?.bounce_to_hit_avg_s ? `${realData.bounce_to_hit_avg_s} s` : MISSING;
+    const bthMin = realData?.bounce_to_hit_min_s ? `${realData.bounce_to_hit_min_s} s` : MISSING;
 
     const rTopShots = realData?.best_shots?.length ? realData.best_shots.map((s, i) => ({
       id: s.rank || i + 1,
@@ -320,21 +324,21 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         endY: scaleY(ey),
         curveOffset: (Math.sin(i * 1.7) * 15),
         color: trajectoryColor(t.type),
-        speed: `${Math.round(t.speed_kmh)} km/h`,
+        speed: isMeasured(t.speed_kmh) ? `${Math.round(t.speed_kmh)} km/h` : MISSING,
         target: statusLabel(t.type),
         pct: `${realData.trajectories.length} coups`,
         isDashed: t.is_fault,
         t_s: t.t_s,
       }; });
 
-      map.all = { id: 'all', label: `Toutes les trajectoires (${realTrajs.length})`, trajectories: realTrajs, cards: [] };
+      map.all = { id: 'all', label: `Toutes les trajectoires (${realTrajs.length})`, trajectories: realTrajs };
     }
 
     return {
       dynamicShotData: sData,
       dynamicCategoryMap: map,
-      maxSmashStr: maxSmash ? `${maxSmash} km/h` : '-',
-      avgSpeedStr: avgSpd ? `${avgSpd} km/h` : '-',
+      maxSmashStr: fmt(maxSmash, 'km/h'),
+      avgSpeedStr: fmt(avgSpd, 'km/h'),
       bounceToHitAvg: bthAvg,
       bounceToHitMin: bthMin,
       realTopShots: rTopShots,
@@ -347,6 +351,59 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
   const currentCategoryMeta = dynamicCategoryMap[selectedCategory] || dynamicCategoryMap.all;
   const [timeSliderValue, setTimeSliderValue] = useState<number>(100);
   const [isTimeFilterActive, setIsTimeFilterActive] = useState(false);
+
+  // ── Replay: the timeline runs from 0 to the end of the match ──
+  const [isPlaying, setIsPlaying] = useState(false);
+  const rafRef = useRef<number | null>(null);
+  const timerRef = useRef<number | null>(null);
+
+  const stopReplay = useCallback(() => {
+    if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
+    if (timerRef.current != null) window.clearTimeout(timerRef.current);
+    rafRef.current = null;
+    timerRef.current = null;
+    setIsPlaying(false);
+  }, []);
+
+  const startReplay = useCallback((delayMs = 0) => {
+    stopReplay();
+    setIsTimeFilterActive(true);
+    setTimeSliderValue(0);
+    setIsPlaying(true);
+    timerRef.current = window.setTimeout(() => {
+      const t0 = performance.now();
+      const step = (now: number) => {
+        const progress = Math.min(1, (now - t0) / REPLAY_MS);
+        setTimeSliderValue(progress * 100);
+        if (progress < 1) {
+          rafRef.current = requestAnimationFrame(step);
+        } else {
+          rafRef.current = null;
+          setIsPlaying(false);
+        }
+      };
+      rafRef.current = requestAnimationFrame(step);
+    }, delayMs);
+  }, [stopReplay]);
+
+  // Plays once each time the tab opens (or the player changes); skipped
+  // when the system asks for reduced motion
+  useEffect(() => {
+    if (!hasRealTrajectories || !matchDuration) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    startReplay(REPLAY_START_DELAY_MS);
+    return stopReplay;
+  }, [playerId, hasRealTrajectories, matchDuration, startReplay, stopReplay]);
+
+  const toggleTimeline = () => {
+    stopReplay();
+    if (!isTimeFilterActive) setTimeSliderValue(100);
+    setIsTimeFilterActive(!isTimeFilterActive);
+  };
+  const onSlide = (value: number) => {
+    stopReplay();
+    setTimeSliderValue(value);
+  };
 
   const allTrajs = currentCategoryMeta.trajectories;
   const activeTrajectories = useMemo(() => {
@@ -391,16 +448,10 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
 
         {/* Category Filter Tabs */}
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden pb-1">
-          {(hasRealTrajectories ? [
+          {/* The AI gives no stroke type (forehand, volley, smash...): no stroke filter */}
+          {[
             { id: 'all', label: `Toutes les trajectoires (${totalShots})` },
-          ] : [
-            { id: 'all', label: `Toutes les trajectoires (${totalShots})` },
-            { id: 'coup_droit', label: `Coups Droits (${dynamicCategoryMap.coup_droit?.trajectories.length || 0})` },
-            { id: 'revers', label: `Revers (${dynamicCategoryMap.revers?.trajectories.length || 0})` },
-            { id: 'volee', label: `Volées (${dynamicCategoryMap.volee?.trajectories.length || 0})` },
-            { id: 'smash', label: `Smashes (${dynamicCategoryMap.smash?.trajectories.length || 0})` },
-            { id: 'bandeja', label: `Bandejas & Lobs (${dynamicCategoryMap.bandeja?.trajectories.length || 0})` },
-          ]).map((tab) => {
+          ].map((tab) => {
             const isActive = selectedCategory === tab.id;
             return (
               <button
@@ -416,13 +467,23 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
               </button>
             );
           })}
+          {hasRealTrajectories && matchDuration > 0 && (
+            <button
+              onClick={() => (isPlaying ? stopReplay() : startReplay())}
+              className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-mono font-semibold whitespace-nowrap cursor-pointer border border-primary/30 bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+              title={isPlaying ? 'Arrêter la lecture' : 'Revoir le match frappe par frappe'}
+            >
+              {isPlaying ? <Pause size={12} /> : <Play size={12} />}
+              <span>{isPlaying ? 'Pause' : 'Rejouer'}</span>
+            </button>
+          )}
         </div>
 
         {/* Time Slider */}
         {hasRealTrajectories && matchDuration > 0 && isHorizontal && (
           <div className="flex items-center gap-3 px-1">
             <button
-              onClick={() => { setIsTimeFilterActive(!isTimeFilterActive); if (!isTimeFilterActive) setTimeSliderValue(100); }}
+              onClick={toggleTimeline}
               className={`flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-[11px] font-mono font-semibold transition-all whitespace-nowrap cursor-pointer border ${
                 isTimeFilterActive
                   ? 'bg-primary/10 text-primary border-primary/30'
@@ -440,7 +501,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                   min={0}
                   max={100}
                   value={timeSliderValue}
-                  onChange={(e) => setTimeSliderValue(Number(e.target.value))}
+                  onChange={(e) => onSlide(Number(e.target.value))}
                   className="flex-1 h-1.5 accent-primary cursor-pointer"
                 />
                 <span className="text-[10px] font-mono text-primary font-bold whitespace-nowrap">
@@ -457,13 +518,22 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         {/* Padel Court Directional Trajectory Map Canvas */}
         <div className="relative w-full rounded-2xl overflow-hidden bg-gradient-to-b from-card to-muted/20 border border-border/70 p-2.5 sm:p-4 flex flex-col items-center justify-center shadow-xl">
           <div className={`flex w-full ${!isHorizontal && hasRealTrajectories && matchDuration > 0 ? 'flex-col sm:flex-row items-center sm:items-stretch justify-center gap-2' : 'items-center justify-center'}`}>
-            <PadelCourtCanvas isHorizontal={isHorizontal} trajectories={activeTrajectories} />
+            <div className="relative w-full flex justify-center">
+              <PadelCourtCanvas isHorizontal={isHorizontal} trajectories={activeTrajectories} />
+              {isTimeFilterActive && (isPlaying || timeSliderValue < 100) && (
+                <div className="absolute top-2 left-1/2 -translate-x-1/2 flex items-center gap-1.5 px-2 py-1 rounded-lg bg-black/55 text-white text-[11px] font-mono font-semibold backdrop-blur-sm pointer-events-none">
+                  <Clock size={11} />
+                  <span>{formatTime((timeSliderValue / 100) * matchDuration)}</span>
+                  <span className="text-white/70">· {activeTrajectories.length} frappes</span>
+                </div>
+              )}
+            </div>
             {!isHorizontal && hasRealTrajectories && matchDuration > 0 && (
               <>
                 {/* Desktop: vertical timeline beside court */}
                 <div className="hidden sm:flex flex-col items-center py-2 shrink-0 gap-1.5">
                   <button
-                    onClick={() => { setIsTimeFilterActive(!isTimeFilterActive); if (!isTimeFilterActive) setTimeSliderValue(100); }}
+                    onClick={toggleTimeline}
                     className={`flex items-center justify-center w-8 h-8 rounded-xl text-[10px] font-mono font-semibold transition-all cursor-pointer border ${
                       isTimeFilterActive
                         ? 'bg-primary/10 text-primary border-primary/30'
@@ -484,7 +554,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                         min={0}
                         max={100}
                         value={timeSliderValue}
-                        onChange={(e) => setTimeSliderValue(Number(e.target.value))}
+                        onChange={(e) => onSlide(Number(e.target.value))}
                         className="flex-1 accent-primary cursor-pointer"
                         style={{ writingMode: 'vertical-lr' }}
                       />
@@ -497,7 +567,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                 {/* Mobile: horizontal timeline below court */}
                 <div className="flex sm:hidden items-center gap-2 w-full mt-1">
                   <button
-                    onClick={() => { setIsTimeFilterActive(!isTimeFilterActive); if (!isTimeFilterActive) setTimeSliderValue(100); }}
+                    onClick={toggleTimeline}
                     className={`flex items-center justify-center w-8 h-8 rounded-xl text-[10px] font-mono font-semibold transition-all cursor-pointer border shrink-0 ${
                       isTimeFilterActive
                         ? 'bg-primary/10 text-primary border-primary/30'
@@ -515,7 +585,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                         min={0}
                         max={100}
                         value={timeSliderValue}
-                        onChange={(e) => setTimeSliderValue(Number(e.target.value))}
+                        onChange={(e) => onSlide(Number(e.target.value))}
                         className="flex-1 h-1.5 accent-primary cursor-pointer"
                       />
                       <span className="text-[9px] font-mono text-primary font-bold whitespace-nowrap">
@@ -547,20 +617,6 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
             })()}
           </div>
 
-          {/* Dynamic Trajectory Details Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3 pt-3 border-t border-border/50 w-full">
-            {currentCategoryMeta.cards.map((c, i) => (
-              <div key={i} className="p-2.5 rounded-xl bg-muted/40 border border-border/60 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] text-muted-foreground font-mono block">{c.title}</span>
-                  <span className="text-xs font-bold text-foreground">{c.value}</span>
-                </div>
-                <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold ${c.badgeBg} ${c.badgeText}`}>
-                  {c.badge}
-                </span>
-              </div>
-            ))}
-          </div>
         </div>
 
         </div>
@@ -584,7 +640,11 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         <div className="p-4 sm:p-6">
 
         <div className="space-y-2">
-          {dynamicShotData.map((shot, index) => (
+          {dynamicShotData.map((shot, index) => {
+            // Shares of the zone counts: never NaN when nothing was counted
+            const zoneTotal = dynamicShotData.reduce((sum, z) => sum + z.value, 0);
+            const pct = zoneTotal > 0 ? (shot.value / zoneTotal) * 100 : null;
+            return (
             <div key={index} className="flex items-center justify-between text-xs sm:text-sm">
               <div className="flex items-center gap-2">
                 <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: shot.color }} />
@@ -594,18 +654,19 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                 <div className="w-20 sm:w-24 h-2 bg-muted rounded-full overflow-hidden">
                   <motion.div
                     initial={{ width: 0 }}
-                    animate={{ width: `${(shot.value / totalShots) * 100}%` }}
+                    animate={{ width: `${pct ?? 0}%` }}
                     transition={{ duration: 1, delay: 0.2 + index * 0.1 }}
                     className="h-full rounded-full"
                     style={{ backgroundColor: shot.color }}
                   />
                 </div>
                 <span className="text-xs sm:text-sm font-bold min-w-[55px] sm:min-w-[60px] text-right font-mono">
-                  {shot.value} ({((shot.value / totalShots) * 100).toFixed(1)}%)
+                  {shot.value} ({pct == null ? MISSING : `${pct.toFixed(1)}%`})
                 </span>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
         </div>
       </motion.div>
@@ -650,25 +711,29 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
           <div className="p-4 sm:p-5 space-y-4">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="bg-primary/10 rounded-xl p-3 text-center">
-              <p className="text-xl font-extrabold text-primary">{realData.possession_pct || 0}%</p>
+              <p className="text-xl font-extrabold text-primary">{fmt(realData.possession_pct, '%')}</p>
               <p className="text-[10px] text-muted-foreground font-semibold uppercase">Possession</p>
             </div>
+            {/* Where the ball lands, seen by the hitter (right / centre / left of his side) */}
             <div className="bg-emerald-500/10 rounded-xl p-3 text-center">
-              <p className="text-xl font-extrabold text-emerald-500">{realData.hit_aiming?.drive_side_pct || 0}%</p>
-              <p className="text-[10px] text-muted-foreground font-semibold uppercase">Côté Drive</p>
-            </div>
-            <div className="bg-purple-500/10 rounded-xl p-3 text-center">
-              <p className="text-xl font-extrabold text-purple-500">{realData.hit_aiming?.backhand_side_pct || 0}%</p>
-              <p className="text-[10px] text-muted-foreground font-semibold uppercase">Côté Revers</p>
+              <p className="text-xl font-extrabold text-emerald-500">{fmt(realData.hit_aiming?.drive_side_pct, '%')}</p>
+              <p className="text-[10px] text-muted-foreground font-semibold uppercase">Vers la droite</p>
             </div>
             <div className="bg-cyan-500/10 rounded-xl p-3 text-center">
-              <p className="text-xl font-extrabold text-cyan-500">{realData.hit_aiming?.center_pct || 0}%</p>
-              <p className="text-[10px] text-muted-foreground font-semibold uppercase">Centre</p>
+              <p className="text-xl font-extrabold text-cyan-500">{fmt(realData.hit_aiming?.center_pct, '%')}</p>
+              <p className="text-[10px] text-muted-foreground font-semibold uppercase">Au centre</p>
+            </div>
+            <div className="bg-purple-500/10 rounded-xl p-3 text-center">
+              <p className="text-xl font-extrabold text-purple-500">{fmt(realData.hit_aiming?.backhand_side_pct, '%')}</p>
+              <p className="text-[10px] text-muted-foreground font-semibold uppercase">Vers la gauche</p>
             </div>
           </div>
+          <p className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
+            Zone visée : d'après l'impact de la balle, vue par le joueur qui frappe
+          </p>
           {realData.avg_height_over_net > 0 && (
             <div className="flex items-center justify-between bg-muted/30 rounded-xl px-4 py-2.5">
-              <span className="text-xs font-semibold text-muted-foreground uppercase">Hauteur moy. au-dessus du filet</span>
+              <span className="text-xs font-semibold text-muted-foreground uppercase flex items-center gap-1.5">Hauteur moy. au-dessus du filet</span>
               <span className="text-sm font-extrabold text-foreground">{realData.avg_height_over_net} m</span>
             </div>
           )}
@@ -690,8 +755,9 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         if (!hasAny) return null;
         return (
           <>
-            {/* Forehand/backhand, power, contact quality and partner interceptions */}
-            {((fhbh?.forehand_pct ?? 0) > 0 || (power?.avg_ratio ?? 0) > 0
+            {/* Forehand/backhand, power, contact quality and partner interceptions:
+                not reliable enough, hidden in production */}
+            {!IS_PRODUCTION && ((fhbh?.forehand_pct ?? 0) > 0 || (power?.avg_ratio ?? 0) > 0
               || (contact?.total_analyzed ?? 0) > 0 || (teamRepeat?.count ?? 0) > 0) && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
                 className="bg-card text-card-foreground border border-border rounded-2xl shadow-sm overflow-hidden">
@@ -766,7 +832,9 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                     <Target className="w-4 h-4 text-white" />
                     <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Ciblage Adversaire</span>
                   </div>
-                  <InfoPopup {...SECTION_INFO.ciblage} />
+                  <div className="flex items-center gap-1.5">
+                    <InfoPopup {...SECTION_INFO.ciblage} />
+                  </div>
                 </div>
                 <div className="p-4 sm:p-5 space-y-4">
                 <div className="grid grid-cols-2 gap-3">

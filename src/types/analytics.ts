@@ -46,7 +46,7 @@ export type ShotStatus = Record<ShotStatusKey, number>;
 export interface PositionData {
   timeline: TimelinePoint[];
   surface_pct: number;
-  dist_to_net_m: number;
+  dist_to_net_m: number | null; // null: not measured
   total_shots: number;
   shot_status: ShotStatus;
   /** valid_pct + fault_pct + uncertain_pct = 100 */
@@ -87,8 +87,8 @@ export interface IntensityData {
   peak_accel: Peak;
   peak_decel: Peak;
   /** Opponent hit → player starts moving */
-  reaction_time: { avg_s: number; min_s: number; max_s: number; samples: number };
-  fatigue: { first_half_kmh: number; second_half_kmh: number; change_pct: number };
+  reaction_time: { avg_s: number | null; min_s: number | null; max_s: number | null; samples: number };
+  fatigue: { first_half_kmh: number | null; second_half_kmh: number | null; change_pct: number | null };
 }
 
 // ── Shots ───────────────────────────────────────────────────────────────
@@ -101,7 +101,7 @@ export interface Trajectory {
   endX: number;
   endY: number;
   type: LandingType;
-  speed_kmh: number;
+  speed_kmh: number | null; // null: speed unknown or above the 180 km/h cap
   is_fault: boolean;
   t_s: number;
 }
@@ -132,8 +132,8 @@ export interface ShotsData {
   trajectories: Trajectory[];
   target_map: TargetPoint[];
   best_shots: BestShot[];
-  possession_pct: number;
-  hit_aiming: { drive_side_pct: number; backhand_side_pct: number; center_pct: number };
+  possession_pct: number | null;
+  hit_aiming: { drive_side_pct: number | null; backhand_side_pct: number | null; center_pct: number | null };
   avg_height_over_net: number;
   speed_by_type: Record<string, number> | null;
   /** Shots whose fault is sure; equals the points lost on the player's errors */
@@ -151,7 +151,7 @@ export interface ShotsData {
     back_pct: number;
     counts: { net: number; mid: number; back: number };
   };
-  ball_height: { avg_max_m: number; high_ball_pct: number; total_analyzed: number };
+  ball_height: { avg_max_m: number | null; high_ball_pct: number | null; total_analyzed: number };
 }
 
 // ── Contribution ────────────────────────────────────────────────────────
@@ -205,32 +205,32 @@ export interface ReturnData {
 export interface ServeReturnsData {
   serve: ServeData;
   returns: ReturnData;
-  serve_plus_one: { avg_speed_kmh: number; net_approach_pct: number };
+  serve_plus_one: { avg_speed_kmh: number | null; net_approach_pct: number | null };
 }
 
 // ── Team ────────────────────────────────────────────────────────────────
 export interface TeamData {
-  sync_score: number;
-  avg_distance_m: number;
+  sync_score: number | null;
+  avg_distance_m: number | null;
   formation_def_pct: number;
   formation_off_pct: number;
   distance_timeline: Array<{ time: string; distance: number }>;
   zone_distribution: { optimal_5_7m: number; too_far_7m: number; too_close_5m: number };
   /** Optimal partner distance band [min, max] in metres */
   optimal_band_m: [number, number];
-  effort_split: Record<string, number>;
+  effort_split: Record<string, number | null>;
   effort_details: {
-    frappes: Record<string, number>;
-    distance: Record<string, number>;
-    sprints: Record<string, number>;
+    frappes: Record<string, number | null>;
+    distance: Record<string, number | null>;
+    sprints: Record<string, number | null>;
   };
   advice: string;
   coordination: {
-    avg_dist_m: number;
-    x_spread_m: number;
-    y_spread_m: number;
-    both_net_pct: number;
-    both_back_pct: number;
+    avg_dist_m: number | null;
+    x_spread_m: number | null;
+    y_spread_m: number | null;
+    both_net_pct: number | null;
+    both_back_pct: number | null;
   };
 }
 
@@ -358,7 +358,7 @@ export interface PlayerCard {
   team: TeamKey;
   movement_data: { distance_km: number; max_speed_kmh: number; avg_speed_kmh: number };
   shots_data: { total_shots: number };
-  position_data: { net_presence_pct: number; role: string };
+  position_data: { net_presence_pct: number | null; role: string };
   overall_score: number;
 }
 

@@ -7,6 +7,12 @@ import { SECTION_INFO } from '../sectionInfo';
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Legend, Tooltip, LineChart, Line, XAxis, YAxis, CartesianGrid, ReferenceArea, ReferenceLine } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import type { MatchAnalytics, RadarData } from '@/types/analytics';
+import { IS_PRODUCTION, MISSING, fmt, isMeasured } from '@/lib/displayMode';
+
+/** A share, "—" when not measured */
+const pctText = (v: number | null | undefined) => fmt(v, '%');
+const barWidth = (v: number | null | undefined) => `${isMeasured(v) ? Math.min(100, Math.max(0, v)) : 0}%`;
+const metres = (v: number | null | undefined) => (isMeasured(v) ? `${v.toFixed(1)}m` : MISSING);
 
 interface TeamTabProps {
   player: AnalyticsPlayer;
@@ -50,14 +56,14 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
           count++;
         }
       }
-      avg[key] = count > 0 ? Math.round(sum / count) : 0;
+      avg[key] = count > 0 ? Math.round(sum / count) : undefined;
     }
 
     return RADAR_KEYS.map(key => ({
       metric: RADAR_LABELS[key],
-      player: playerRadar[key] ?? 0,
-      partner: partnerRadar?.[key] ?? 0,
-      average: avg[key] ?? 0,
+      player: playerRadar[key] ?? null,
+      partner: partnerRadar?.[key] ?? null,
+      average: avg[key] ?? null,
     }));
   }, [player, analyticsData]);
 
@@ -74,11 +80,11 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
       const effortDetails = realTeam.effort_details;
 
       return {
-        effortYou: effortSplit[playerId] ?? 0,
-        effortPartner: effortSplit[partnerId] ?? 0,
-        effortFrappes: { you: effortDetails?.frappes?.[playerId] ?? 0, partner: effortDetails?.frappes?.[partnerId] ?? 0 },
-        effortDistance: { you: effortDetails?.distance?.[playerId] ?? 0, partner: effortDetails?.distance?.[partnerId] ?? 0 },
-        effortSprints: { you: effortDetails?.sprints?.[playerId] ?? 0, partner: effortDetails?.sprints?.[partnerId] ?? 0 },
+        effortYou: effortSplit[playerId] ?? null,
+        effortPartner: effortSplit[partnerId] ?? null,
+        effortFrappes: { you: effortDetails?.frappes?.[playerId] ?? null, partner: effortDetails?.frappes?.[partnerId] ?? null },
+        effortDistance: { you: effortDetails?.distance?.[playerId] ?? null, partner: effortDetails?.distance?.[partnerId] ?? null },
+        effortSprints: { you: effortDetails?.sprints?.[playerId] ?? null, partner: effortDetails?.sprints?.[partnerId] ?? null },
         coordination: realTeam.coordination || null,
         distanceTimeline: realTeam.distance_timeline || null,
         avgDistance: realTeam.avg_distance_m ?? null,
@@ -87,11 +93,11 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
     }
 
     return {
-      effortYou: 0,
-      effortPartner: 0,
-      effortFrappes: { you: 0, partner: 0 },
-      effortDistance: { you: 0, partner: 0 },
-      effortSprints: { you: 0, partner: 0 },
+      effortYou: null as number | null,
+      effortPartner: null as number | null,
+      effortFrappes: { you: null as number | null, partner: null as number | null },
+      effortDistance: { you: null as number | null, partner: null as number | null },
+      effortSprints: { you: null as number | null, partner: null as number | null },
       coordination: null,
       distanceTimeline: null,
       avgDistance: null,
@@ -101,7 +107,8 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
 
   return (
     <div className="space-y-6">
-      {/* Radar Chart — 6 Key Metrics */}
+      {/* Radar Chart — 6 Key Metrics: arbitrary 0-100 scales, hidden in production */}
+      {!IS_PRODUCTION && (
       <motion.div
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
@@ -198,6 +205,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
         )}
         </div>
       </motion.div>
+      )}
 
       {/* Distance Between Partners */}
       {distanceTimeline && distanceTimeline.length > 0 && (
@@ -212,7 +220,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
               <Ruler className="w-4 h-4 text-white" />
               <span className="text-xs font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>Distance Entre Partenaires</span>
               {avgDistance != null && (
-                <span className="text-xs text-white/80 ml-2">— Moy. {avgDistance.toFixed(1)}m</span>
+                <span className="text-xs text-white/80 ml-2">— Moy. {metres(avgDistance)}</span>
               )}
             </div>
             <InfoPopup {...SECTION_INFO.distance_partenaires} />
@@ -254,7 +262,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
                 strokeDasharray="4 4"
                 label={{ value: `Zone optimale ${optimalBand[0]}-${optimalBand[1]}m`, position: 'insideTopLeft', fontSize: 9, fill: '#10B981' }}
               />
-              {avgDistance != null && (
+              {isMeasured(avgDistance) && (
                 <ReferenceLine
                   y={avgDistance}
                   stroke="#F59E0B"
@@ -301,11 +309,11 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
             <div className="flex-1 h-8 bg-muted rounded-full overflow-hidden">
               <motion.div
                 initial={{ width: 0 }}
-                animate={{ width: `${effortYou}%` }}
+                animate={{ width: barWidth(effortYou) }}
                 transition={{ duration: 1, delay: 0.4 }}
                 className="h-full bg-gradient-to-r from-primary to-cyan-500 flex items-center justify-end pr-3"
               >
-                <span className="text-white text-sm font-bold">{effortYou}%</span>
+                <span className="text-white text-sm font-bold">{pctText(effortYou)}</span>
               </motion.div>
             </div>
           </div>
@@ -316,11 +324,11 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
             <div className="flex-1 h-8 bg-muted rounded-full overflow-hidden">
               <motion.div
                 initial={{ width: 0 }}
-                animate={{ width: `${effortPartner}%` }}
+                animate={{ width: barWidth(effortPartner) }}
                 transition={{ duration: 1, delay: 0.5 }}
                 className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 flex items-center justify-end pr-3"
               >
-                <span className="text-white text-sm font-bold">{effortPartner}%</span>
+                <span className="text-white text-sm font-bold">{pctText(effortPartner)}</span>
               </motion.div>
             </div>
           </div>
@@ -331,20 +339,21 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
           <div className="space-y-2 text-sm">
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Frappes :</span>
-              <span>Vous <span className="font-bold text-primary">{effortFrappes.you}%</span> | Partenaire <span className="font-bold text-emerald-500">{effortFrappes.partner}%</span></span>
+              <span>Vous <span className="font-bold text-primary">{pctText(effortFrappes.you)}</span> | Partenaire <span className="font-bold text-emerald-500">{pctText(effortFrappes.partner)}</span></span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Distance :</span>
-              <span>Vous <span className="font-bold text-primary">{effortDistance.you}%</span> | Partenaire <span className="font-bold text-emerald-500">{effortDistance.partner}%</span></span>
+              <span>Vous <span className="font-bold text-primary">{pctText(effortDistance.you)}</span> | Partenaire <span className="font-bold text-emerald-500">{pctText(effortDistance.partner)}</span></span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">Sprints :</span>
-              <span>Vous <span className="font-bold text-primary">{effortSprints.you}%</span> | Partenaire <span className="font-bold text-emerald-500">{effortSprints.partner}%</span></span>
+              <span>Vous <span className="font-bold text-primary">{pctText(effortSprints.you)}</span> | Partenaire <span className="font-bold text-emerald-500">{pctText(effortSprints.partner)}</span></span>
             </div>
           </div>
         </div>
 
-        {Math.abs(effortYou - effortPartner) > 15 && (
+        {/* Advice: a fixed rule of thumb, hidden in production */}
+        {!IS_PRODUCTION && isMeasured(effortYou) && isMeasured(effortPartner) && Math.abs(effortYou - effortPartner) > 15 && (
           <div className="mt-4 p-3 bg-primary/10 border border-primary/20 rounded-xl flex items-center gap-2 text-foreground">
             <Sparkles className="w-4 h-4 text-primary shrink-0" />
             <p className="text-sm font-medium">Déséquilibre notable : pensez à alterner les montées au filet.</p>
@@ -377,7 +386,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
                 <span className="text-xs text-muted-foreground">Distance moy.</span>
               </div>
               <div className="text-2xl font-bold text-primary" style={{ fontFamily: 'Bebas Neue, sans-serif' }}>
-                {coordination.avg_dist_m?.toFixed(1) ?? '—'}m
+                {metres(coordination.avg_dist_m)}
               </div>
             </div>
             <div className="p-3 bg-cyan-500/10 border border-cyan-500/20 rounded-xl text-center">
@@ -386,7 +395,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
                 <span className="text-xs text-muted-foreground">Écart latéral</span>
               </div>
               <div className="text-2xl font-bold text-cyan-600 dark:text-cyan-400" style={{ fontFamily: 'Bebas Neue, sans-serif' }}>
-                {coordination.x_spread_m?.toFixed(1) ?? '—'}m
+                {metres(coordination.x_spread_m)}
               </div>
             </div>
             <div className="p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-center">
@@ -395,7 +404,7 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
                 <span className="text-xs text-muted-foreground">Écart profondeur</span>
               </div>
               <div className="text-2xl font-bold text-amber-600 dark:text-amber-400" style={{ fontFamily: 'Bebas Neue, sans-serif' }}>
-                {coordination.y_spread_m?.toFixed(1) ?? '—'}m
+                {metres(coordination.y_spread_m)}
               </div>
             </div>
             <div className="p-3 bg-emerald-500/10 border border-emerald-500/20 rounded-xl text-center">
@@ -404,7 +413,9 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
                 <span className="text-xs text-muted-foreground">Formation mixte</span>
               </div>
               <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400" style={{ fontFamily: 'Bebas Neue, sans-serif' }}>
-                {(100 - (coordination.both_net_pct ?? 0) - (coordination.both_back_pct ?? 0)).toFixed(0)}%
+                {isMeasured(coordination.both_net_pct) && isMeasured(coordination.both_back_pct)
+                  ? `${(100 - coordination.both_net_pct - coordination.both_back_pct).toFixed(0)}%`
+                  : MISSING}
               </div>
             </div>
           </div>
@@ -413,12 +424,12 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
             <div>
               <div className="flex items-center justify-between text-sm mb-1">
                 <span className="text-muted-foreground">Les deux au filet</span>
-                <span className="font-bold text-emerald-600 dark:text-emerald-400">{coordination.both_net_pct?.toFixed(1) ?? 0}%</span>
+                <span className="font-bold text-emerald-600 dark:text-emerald-400">{isMeasured(coordination.both_net_pct) ? `${coordination.both_net_pct.toFixed(1)}%` : MISSING}</span>
               </div>
               <div className="h-3 bg-muted rounded-full overflow-hidden">
                 <motion.div
                   initial={{ width: 0 }}
-                  animate={{ width: `${coordination.both_net_pct ?? 0}%` }}
+                  animate={{ width: barWidth(coordination.both_net_pct) }}
                   transition={{ duration: 1 }}
                   className="h-full bg-gradient-to-r from-emerald-500 to-teal-400 rounded-full"
                 />
@@ -427,12 +438,12 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
             <div>
               <div className="flex items-center justify-between text-sm mb-1">
                 <span className="text-muted-foreground">Les deux au fond</span>
-                <span className="font-bold text-primary">{coordination.both_back_pct?.toFixed(1) ?? 0}%</span>
+                <span className="font-bold text-primary">{isMeasured(coordination.both_back_pct) ? `${coordination.both_back_pct.toFixed(1)}%` : MISSING}</span>
               </div>
               <div className="h-3 bg-muted rounded-full overflow-hidden">
                 <motion.div
                   initial={{ width: 0 }}
-                  animate={{ width: `${coordination.both_back_pct ?? 0}%` }}
+                  animate={{ width: barWidth(coordination.both_back_pct) }}
                   transition={{ duration: 1 }}
                   className="h-full bg-gradient-to-r from-primary to-cyan-500 rounded-full"
                 />

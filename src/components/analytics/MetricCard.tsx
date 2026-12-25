@@ -39,7 +39,9 @@ export function MetricCard({ icon, label, value, subValue, badge, color, infoKey
           <span className="text-white [&>svg]:w-3.5 [&>svg]:h-3.5 [&>svg]:text-white">{icon}</span>
           <span className="text-[10px] font-bold uppercase tracking-wider text-white" style={{ fontFamily: 'Montserrat, sans-serif' }}>{label}</span>
         </div>
-        {infoKey && SECTION_INFO[infoKey] && <InfoPopup {...SECTION_INFO[infoKey]} />}
+        <div className="flex items-center gap-1.5">
+          {infoKey && SECTION_INFO[infoKey] && <InfoPopup {...SECTION_INFO[infoKey]} />}
+        </div>
       </div>
       <div className="p-3.5">
         <div className="mb-1">

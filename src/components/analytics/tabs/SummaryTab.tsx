@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
-import { Trophy, TrendingUp, Award, Medal, CheckCircle2, Target, ArrowRight, Bot, Calendar } from 'lucide-react';
+import { Trophy, Award, Medal, CheckCircle2, Target, Bot } from 'lucide-react';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import { InfoPopup } from '../InfoPopup';
 import { SECTION_INFO } from '../sectionInfo';
 import type { MatchAnalytics } from '@/types/analytics';
+import { IS_PRODUCTION, MISSING } from '@/lib/displayMode';
 
 interface SummaryTabProps {
   player: AnalyticsPlayer;
@@ -18,9 +19,10 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
 
     if (realSummary) {
       const stats = realSummary.best_stats || [];
-      const srvStat = stats[0] || { value: '0%', qualifier: '—', subtitle: '' };
-      const speedStat = stats[1] || { value: '0 km/h', qualifier: '—', subtitle: '' };
-      const distStat = stats[2] || { value: '0 km', qualifier: '—', subtitle: '' };
+      // A stat that was not computed is "—", never a fake 0
+      const srvStat = stats[0] || { value: MISSING, qualifier: '—', subtitle: '' };
+      const speedStat = stats[1] || { value: MISSING, qualifier: '—', subtitle: '' };
+      const distStat = stats[2] || { value: MISSING, qualifier: '—', subtitle: '' };
 
       const advice = realSummary.coach_advice;
 
@@ -80,7 +82,8 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
         <div className="p-6">
 
         <div className="space-y-4">
-          {/* #1 Top Performance */}
+          {/* #1 Serve regularity: rests on the serve fault detection, hidden in production */}
+          {!IS_PRODUCTION && (
           <motion.div
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
@@ -108,6 +111,7 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
               </div>
             </div>
           </motion.div>
+          )}
 
           {/* #2 Performance */}
           <motion.div
@@ -121,7 +125,7 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
                 <Award className="w-6 h-6 text-cyan-500" />
               </div>
               <div className="flex-1">
-                <div className="font-bold mb-1">Vitesse Max Frappe : {smashMaxSpeed}</div>
+                <div className="font-bold mb-1 flex items-center gap-1.5 flex-wrap">Vitesse Max Frappe : {smashMaxSpeed}</div>
                 <div className="flex items-center gap-2">
                   <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
                     <motion.div
@@ -172,7 +176,8 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
 
       {/* Progression — hidden when only one match (no data to show) */}
 
-      {/* AI Coach Tips */}
+      {/* AI Coach Tips: fixed rules on uncertain values, hidden in production */}
+      {!IS_PRODUCTION && (
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -213,19 +218,10 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
             </ul>
           </div>
 
-          <div className="mt-4 pt-4 border-t border-white/20">
-            <div className="flex items-center gap-2 mb-2">
-              <Calendar className="w-4 h-4 text-white/90" />
-              <span className="font-semibold text-sm">Programme suggéré :</span>
-            </div>
-            <button className="w-full mt-2 px-4 py-3 bg-white text-primary rounded-xl font-bold hover:bg-gray-100 transition-colors flex items-center justify-between shadow-lg cursor-pointer">
-              <span>VOIR LES EXERCICES</span>
-              <ArrowRight className="w-4 h-4 text-primary" />
-            </button>
-          </div>
         </div>
         </div>
       </motion.div>
+      )}
 
       {/* Speed P98 (enriched) */}
       {(() => {
@@ -244,16 +240,19 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
               <InfoPopup {...SECTION_INFO.vitesse_avancee} />
             </div>
             <div className="p-4 sm:p-5">
-            <div className="grid grid-cols-2 gap-3">
+            <div className={`grid ${IS_PRODUCTION ? 'grid-cols-1' : 'grid-cols-2'} gap-3`}>
               <div className="bg-primary/10 rounded-xl p-3 text-center">
                 <p className="text-xl font-extrabold text-primary">{sp.speed_p98_kmh} km/h</p>
                 <p className="text-[10px] text-muted-foreground font-semibold uppercase">Vitesse P98</p>
                 <p className="text-[9px] text-muted-foreground">Plus fiable que le max</p>
               </div>
-              <div className="bg-orange-500/10 rounded-xl p-3 text-center">
-                <p className="text-xl font-extrabold text-orange-500">{sp.sprints_gt_5ms}</p>
-                <p className="text-[10px] text-muted-foreground font-semibold uppercase">Sprints &gt;18 km/h</p>
-              </div>
+              {/* Another sprint count than the Intensity tab's: hidden in production */}
+              {!IS_PRODUCTION && (
+                <div className="bg-orange-500/10 rounded-xl p-3 text-center">
+                  <p className="text-xl font-extrabold text-orange-500">{sp.sprints_gt_5ms}</p>
+                  <p className="text-[10px] text-muted-foreground font-semibold uppercase">Sprints &gt;18 km/h</p>
+                </div>
+              )}
             </div>
             </div>
           </motion.div>

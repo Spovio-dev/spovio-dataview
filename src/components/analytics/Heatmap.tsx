@@ -6,6 +6,7 @@ import { SECTION_INFO } from './sectionInfo';
 import type { AnalyticsPlayer } from './PlayerSelector';
 import type { MatchAnalytics } from '@/types/analytics';
 import { SHOT_STATUS_COLOR, SHOT_STATUS_LABEL, statusColor, visibleStatuses } from '@/lib/shotStatus';
+import { IS_PRODUCTION, fmt } from '@/lib/displayMode';
 
 interface HeatmapProps {
   player?: AnalyticsPlayer;
@@ -271,13 +272,13 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
     };
   }, [realPos, realShots]);
 
-  const speedVal = player?.maxSpeed ? `${player.maxSpeed}` : "-";
-  const shotsVal = player?.shots ? `${player.shots}` : "-";
+  const speedVal = fmt(player?.maxSpeed);
+  const shotsVal = fmt(player?.shots);
 
   const quickStats = [
     { label: "Frappes", value: shotsVal, unit: "" },
-    { label: "Couverture", value: realPos?.surface_pct != null ? `${realPos.surface_pct}` : '-', unit: realPos?.surface_pct != null ? '%' : '' },
-    { label: "Vitesse Max", value: speedVal, unit: "km/h" },
+    { label: "Couverture", value: fmt(realPos?.surface_pct), unit: realPos?.surface_pct != null ? '%' : '' },
+    { label: "Vitesse Max", value: speedVal, unit: player?.maxSpeed != null ? "km/h" : "" },
   ];
 
   return (
@@ -357,7 +358,8 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
           </div>
         </section>
 
-        {/* Right: Metrics Panel */}
+        {/* Right: shot status (rests on the point outcomes), hidden in production */}
+        {!IS_PRODUCTION && (
         <aside className="lg:w-80 flex flex-col gap-0 rounded-2xl bg-card/60 border border-border/60 shadow-sm overflow-hidden">
           <div className="flex items-center justify-between px-3 py-2 bg-gradient-to-r from-cyan-500 to-blue-600">
             <div className="flex items-center gap-1.5">
@@ -396,6 +398,7 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
           </div>
 
         </aside>
+        )}
       </div>
     </motion.div>
   );

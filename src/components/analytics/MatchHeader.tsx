@@ -8,7 +8,6 @@ interface MatchHeaderProps {
   matchTitle?: string;
   location?: string;
   duration?: string;
-  intensityScore?: number;
   activeTab: TabType;
   onTabChange: (tab: TabType) => void;
 }
@@ -17,7 +16,6 @@ export function MatchHeader({
   matchTitle = "MATCH #1234",
   location = "Court A3 • Club Padel Elite • 28 Jan 2026",
   duration = "1h 24min",
-  intensityScore = 78,
   activeTab,
   onTabChange
 }: MatchHeaderProps) {

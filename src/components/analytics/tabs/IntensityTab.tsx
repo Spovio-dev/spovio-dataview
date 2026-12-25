@@ -7,6 +7,7 @@ import { CircularGauge } from '../CircularGauge';
 import { InfoPopup } from '../InfoPopup';
 import { SECTION_INFO } from '../sectionInfo';
 import type { MatchAnalytics } from '@/types/analytics';
+import { IS_PRODUCTION, MISSING, fmt } from '@/lib/displayMode';
 
 interface IntensityTabProps {
   player: AnalyticsPlayer;
@@ -14,17 +15,19 @@ interface IntensityTabProps {
 }
 
 function peakText(peak: { value: number; time: string } | undefined): string {
-  return peak && peak.time ? `${peak.value} m/s² à ${peak.time}` : '-';
+  return peak && peak.time ? `${peak.value} m/s² à ${peak.time}` : MISSING;
 }
 
 export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
   const playerId = player.playerId || `J${player.id}`;
   const realData = analyticsData?.intensity?.[playerId];
 
-  const intensityScore = realData?.score ?? player.performanceScore;
+  // The player's own intensity score, never another metric in its place
+  const intensityScore = realData?.score ?? null;
 
   const { sprintCount, sprintDistance, sprintMaxSpeed, dynamicAcceleration, sprintBuckets, playerLoad, calories, effectiveMin, totalMin, recoveryHours, peakAccelText, peakDecelText } = useMemo(() => {
     const count = realData?.sprints?.count ?? 0;
+    const measured = realData?.sprints?.count != null;
     const sd = realData?.sprint_distribution;
     const pcts = [sd?.short_0_1s ?? 0, sd?.long_1_3s ?? 0, sd?.over_3s ?? 0];
     // Bucket counts from the percentages; the largest bucket absorbs rounding
@@ -37,20 +40,21 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
 
     const timeline = realData?.acceleration_timeline ?? [];
     return {
-      sprintCount: count,
-      sprintDistance: realData?.sprints?.distance_m ?? 0,
-      sprintMaxSpeed: realData?.sprints?.max_speed_kmh ?? player.maxSpeed,
-      dynamicAcceleration: timeline.length > 0 ? timeline : [{ time: "0'", acc: 0, dec: 0 }],
+      sprintCount: measured ? count : null,
+      sprintDistance: realData?.sprints?.distance_m ?? null,
+      // No sprint: no sprint max speed (not the player's max speed)
+      sprintMaxSpeed: count > 0 ? realData?.sprints?.max_speed_kmh ?? null : null,
+      dynamicAcceleration: timeline,
       sprintBuckets: labels.map((label, i) => ({ label, pct: pcts[i], count: counts[i], color: colors[i] })),
-      playerLoad: realData?.player_load ?? 0,
-      calories: realData?.calories_kcal ?? 0,
-      effectiveMin: realData?.effective_time_min ?? 0,
-      totalMin: realData?.total_time_min ?? 0,
-      recoveryHours: realData?.recovery_hours ?? '-',
+      playerLoad: realData?.player_load ?? null,
+      calories: realData?.calories_kcal ?? null,
+      effectiveMin: realData?.effective_time_min ?? null,
+      totalMin: realData?.total_time_min ?? null,
+      recoveryHours: realData?.recovery_hours ?? null,
       peakAccelText: peakText(realData?.peak_accel),
       peakDecelText: peakText(realData?.peak_decel),
     };
-  }, [player.maxSpeed, realData]);
+  }, [realData]);
 
   return (
     <div className="space-y-6">
@@ -76,19 +80,19 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
         <div className="grid grid-cols-3 gap-4 mb-4">
           <div className="text-center">
             <div className="text-4xl font-bold mb-1" style={{ fontFamily: 'Bebas Neue, sans-serif' }}>
-              {sprintCount}
+              {fmt(sprintCount)}
             </div>
             <div className="text-xs text-muted-foreground">Nombre</div>
           </div>
           <div className="text-center">
             <div className="text-4xl font-bold mb-1" style={{ fontFamily: 'Bebas Neue, sans-serif' }}>
-              {sprintDistance}
+              {fmt(sprintDistance)}
             </div>
             <div className="text-xs text-muted-foreground">Distance (m)</div>
           </div>
           <div className="text-center">
             <div className="text-4xl font-bold mb-1" style={{ fontFamily: 'Bebas Neue, sans-serif' }}>
-              {sprintMaxSpeed}
+              {fmt(sprintMaxSpeed)}
             </div>
             <div className="text-xs text-muted-foreground">Vitesse Max (km/h)</div>
           </div>
@@ -136,29 +140,35 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
         <div className="p-6">
 
         <div className="space-y-3">
+          {/* Player load: arbitrary scale, hidden in production */}
+          {!IS_PRODUCTION && (
+            <div className="flex items-center justify-between">
+              <span className="text-sm">Player Load :</span>
+              <span className="text-xl font-bold text-foreground">{fmt(playerLoad)}</span>
+            </div>
+          )}
           <div className="flex items-center justify-between">
-            <span className="text-sm">Player Load :</span>
-            <span className="text-xl font-bold text-foreground">{playerLoad}</span>
-          </div>
-          <div className="flex items-center justify-between">
-            <span className="text-sm">Calories :</span>
+            <span className="text-sm flex items-center gap-1.5">Calories :</span>
             <div className="flex items-center gap-2">
-              <span className="text-xl font-bold text-foreground">{calories} kcal</span>
+              <span className="text-xl font-bold text-foreground">{fmt(calories, 'kcal')}</span>
               <Flame className="w-4 h-4 text-primary fill-primary/20" />
             </div>
           </div>
           <div className="flex items-center justify-between">
-            <span className="text-sm">Temps effectif :</span>
-            <span className="text-sm font-bold">{effectiveMin} min / {totalMin} min</span>
+            <span className="text-sm flex items-center gap-1.5">Temps effectif :</span>
+            <span className="text-sm font-bold">{fmt(effectiveMin, 'min')} / {fmt(totalMin, 'min')}</span>
           </div>
         </div>
 
-        <div className="mt-4 p-3 bg-primary/10 border border-primary/20 rounded-xl flex items-center gap-2 text-foreground">
-          <Clock className="w-4 h-4 text-primary shrink-0" />
-          <p className="text-sm">
-            <span className="font-semibold">Récupération recommandée : {recoveryHours === '-' ? '-' : `${recoveryHours}h`}</span>
-          </p>
-        </div>
+        {/* Recovery: a rule of thumb, not a measure, hidden in production */}
+        {!IS_PRODUCTION && (
+          <div className="mt-4 p-3 bg-primary/10 border border-primary/20 rounded-xl flex items-center gap-2 text-foreground">
+            <Clock className="w-4 h-4 text-primary shrink-0" />
+            <p className="text-sm">
+              <span className="font-semibold">Récupération recommandée : {fmt(recoveryHours as number | null, 'h')}</span>
+            </p>
+          </div>
+        )}
         </div>
       </motion.div>
 
@@ -177,6 +187,9 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
           <InfoPopup {...SECTION_INFO.acceleration} />
         </div>
         <div className="p-6">
+        {dynamicAcceleration.length === 0 ? (
+          <p className="text-sm text-muted-foreground text-center py-8">Pas de données d'accélération</p>
+        ) : (
         <ResponsiveContainer width="100%" height={250}>
           <LineChart data={dynamicAcceleration}>
             <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
@@ -196,6 +209,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
             )}
           </LineChart>
         </ResponsiveContainer>
+        )}
         <div className="mt-4 space-y-2 text-sm">
           <p>Pic accélération : <span className="font-bold text-emerald-500">{peakAccelText}</span></p>
           <p>Pic décélération : <span className="font-bold text-primary">{peakDecelText}</span></p>
@@ -203,8 +217,8 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
         </div>
       </motion.div>
 
-      {/* Reaction Time & Fatigue (cross-CSV) */}
-      {realData?.reaction_time && (
+      {/* Reaction time: the AI's reaction window caps it, hidden in production */}
+      {!IS_PRODUCTION && realData?.reaction_time && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
@@ -221,15 +235,15 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
           <div className="p-6">
           <div className="grid grid-cols-3 gap-3">
             <div className="bg-amber-500/10 rounded-xl p-4 text-center">
-              <p className="text-2xl font-extrabold text-amber-500">{realData.reaction_time.avg_s}s</p>
+              <p className="text-2xl font-extrabold text-amber-500">{fmt(realData.reaction_time.avg_s, 's')}</p>
               <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Moyenne</p>
             </div>
             <div className="bg-emerald-500/10 rounded-xl p-4 text-center">
-              <p className="text-2xl font-extrabold text-emerald-500">{realData.reaction_time.min_s}s</p>
+              <p className="text-2xl font-extrabold text-emerald-500">{fmt(realData.reaction_time.min_s, 's')}</p>
               <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Meilleur</p>
             </div>
             <div className="bg-rose-500/10 rounded-xl p-4 text-center">
-              <p className="text-2xl font-extrabold text-rose-500">{realData.reaction_time.max_s}s</p>
+              <p className="text-2xl font-extrabold text-rose-500">{fmt(realData.reaction_time.max_s, 's')}</p>
               <p className="text-[10px] text-muted-foreground font-semibold uppercase mt-1">Plus lent</p>
             </div>
           </div>
@@ -240,7 +254,7 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
         </motion.div>
       )}
 
-      {realData?.fatigue && (
+      {realData?.fatigue && realData.fatigue.change_pct != null && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
