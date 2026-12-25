@@ -6,7 +6,10 @@ import numpy as np
 import pandas as pd
 
 from .common import ROLE_LABELS, _court_zone, _distance_m, _fmt_time_tick, _smoothed_speed
-from .constants import BACK_ZONE_M, COURT_LENGTH, COURT_WIDTH, NET_Y, NET_ZONE_M
+from .constants import (
+    BACK_ZONE_M, COURT_LENGTH, COURT_WIDTH, FPS, HEAT_REPLAY_BINS, NET_Y, NET_ZONE_M, SURFACE_CELL_M,
+    SURFACE_MIN_S,
+)
 
 HIGHLIGHTS = {
     "net": "Forte présence offensive au filet",
@@ -37,13 +40,10 @@ def compute_position(
     speed_avg_kmh = round(float(in_play_speed.mean()) * 3.6, 1) if len(in_play_speed) else 0.0
 
     # --- surface coverage ---
-    if heatmap is not None and not heatmap.empty:
-        hm_player = heatmap[heatmap["player"] == player]
-        filled = len(hm_player[hm_player["seconds"] > 0.5])
-        total = len(hm_player) if len(hm_player) > 0 else 1
-        surface_pct = round(filled / total * 100, 1)
-    else:
-        surface_pct = _compute_surface_grid(pdf)
+    # Always on the fixed grid of the player's own half: the heatmap CSV only
+    # lists the cells visited (in two views), so its share of "covered" rows
+    # did not measure the court.
+    surface_pct = _compute_surface_grid(pdf)
 
     # --- distance to net ---
     in_play_rows = pdf[pdf["in_play"] == True]  # noqa: E712
@@ -115,18 +115,21 @@ def _own_half_xy(pdf: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
 
 
 def _compute_surface_grid(pdf: pd.DataFrame) -> float:
-    """Compute surface coverage from raw positions (fallback), in the player's half."""
-    cell = 0.5
+    """Share (0-100) of the player's own half where he spent >= SURFACE_MIN_S.
+
+    Fixed grid of SURFACE_CELL_M cells over one half (positions folded into
+    it, so changing ends is not covering the court); bounded to 100 %.
+    """
+    cell = SURFACE_CELL_M
+    nx, ny = int(round(COURT_WIDTH / cell)), int(round(NET_Y / cell))
     x, y = _own_half_xy(pdf)
     ok = np.isfinite(x) & np.isfinite(y)
     # A position on the far line or the net still falls in the last cell
-    xs = np.clip(x[ok] // cell, 0, COURT_WIDTH / cell - 1).astype(int)
-    ys = np.clip(y[ok] // cell, 0, NET_Y / cell - 1).astype(int)
-    unique_cells = set(zip(xs, ys))
-    total_cells = int(COURT_WIDTH / cell) * int(COURT_LENGTH / cell / 2)  # half court
-    if total_cells == 0:
-        return 0.0
-    return round(len(unique_cells) / total_cells * 100, 1)
+    xs = np.clip(x[ok] // cell, 0, nx - 1).astype(int)
+    ys = np.clip(y[ok] // cell, 0, ny - 1).astype(int)
+    frames_per_cell = np.bincount(xs * ny + ys, minlength=nx * ny)
+    covered = int(np.sum(frames_per_cell >= SURFACE_MIN_S * FPS))
+    return round(min(100.0, covered / (nx * ny) * 100), 1)
 
 
 def _position_timeline(pdf: pd.DataFrame, step: float = 30.0) -> list[dict]:
@@ -180,6 +183,43 @@ def _performance_score(
         + 0.20 * valid_norm
     )
     return max(0, min(100, round(score * 100)))
+
+
+def heatmap_replay(pf: pd.DataFrame, player: str, duration_s: float) -> dict | None:
+    """Where the player stood over time, for the Heatmap replay.
+
+    His positions, folded into his own half like the coverage, are counted on
+    the 0.5 m grid of the surface, in ``HEAT_REPLAY_BINS`` equal slices of the
+    video (by frame, like ``duration_s``).  Each visited cell lists its
+    ``[slice, seconds]`` pairs (slices without time are left out), so summing
+    the slices before a moment gives the heatmap of the match up to then.
+    None when the player has no tracked position.
+    """
+    pdf = pf[pf["player"] == player]
+    if pdf.empty or not duration_s or duration_s <= 0 or "frame" not in pdf.columns:
+        return None
+    x, y = _own_half_xy(pdf)
+    t = pd.to_numeric(pdf["frame"], errors="coerce").to_numpy(dtype=float) / FPS
+    ok = np.isfinite(x) & np.isfinite(y) & np.isfinite(t)
+    if not ok.any():
+        return None
+    cell = SURFACE_CELL_M
+    nx, ny = int(round(COURT_WIDTH / cell)), int(round(NET_Y / cell))
+    bin_s = duration_s / HEAT_REPLAY_BINS
+    xs = np.clip(x[ok] // cell, 0, nx - 1).astype(int)
+    ys = np.clip(y[ok] // cell, 0, ny - 1).astype(int)
+    bins = np.clip(t[ok] // bin_s, 0, HEAT_REPLAY_BINS - 1).astype(int)
+    frames = np.zeros((nx * ny, HEAT_REPLAY_BINS))
+    np.add.at(frames, (xs * ny + ys, bins), 1)
+    cells = []
+    for k in np.flatnonzero(frames.sum(axis=1)):
+        row = frames[k] / FPS
+        cells.append({
+            "x": round((k // ny + 0.5) * cell, 2),
+            "y": round((k % ny + 0.5) * cell, 2),
+            "s": [[int(i), round(float(row[i]), 2)] for i in np.flatnonzero(row)],
+        })
+    return {"bin_s": round(bin_s, 3), "bins": HEAT_REPLAY_BINS, "cells": cells}
 
 
 def _heatmap_cells(heatmap: pd.DataFrame | None, player: str) -> list[dict]:

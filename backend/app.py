@@ -11,8 +11,11 @@ Usage:
 
 Environment variables:
     SPOVIO_DATA_DIR        where match folders live (default: backend/data)
-    SPOVIO_UPLOAD_TOKEN    if set, uploads and cache invalidation require
-                           "Authorization: Bearer <token>"
+    SPOVIO_UPLOAD_TOKEN    uploads and cache invalidation require
+                           "Authorization: Bearer <token>".  Mandatory outside
+                           the development server (python app.py): without it
+                           uploads are refused (503)...
+    SPOVIO_ALLOW_OPEN_UPLOADS  ...unless this is "1" (uploads open to anyone)
     SPOVIO_MAX_UPLOAD_MB   max request size for uploads (default: 200)
     SPOVIO_CACHE_SIZE      number of computed matches kept in memory (default: 16)
     SPOVIO_CORS_ORIGINS    extra allowed origins, comma-separated
@@ -26,7 +29,9 @@ import logging
 import math
 import os
 import re
+import shutil
 import stat
+import tempfile
 import threading
 import time
 from collections import OrderedDict
@@ -125,11 +130,25 @@ def _upload_token() -> str | None:
     return os.environ.get("SPOVIO_UPLOAD_TOKEN") or None
 
 
+# True only under the development server (python app.py); gunicorn imports
+# the module, so a deployed server never runs with open uploads by accident.
+DEV_SERVER = False
+
+
+def _open_uploads_allowed() -> bool:
+    return DEV_SERVER or os.environ.get("SPOVIO_ALLOW_OPEN_UPLOADS", "").lower() in ("1", "true", "yes")
+
+
 def _check_token():
     """None when the request may modify data, else an error response."""
     expected = _upload_token()
     if expected is None:
-        return None
+        if _open_uploads_allowed():
+            return None
+        return jsonify({
+            "error": "Upload désactivé : la clé d'upload (SPOVIO_UPLOAD_TOKEN) n'est pas configurée sur le serveur",
+            "code": "upload_token_not_configured",
+        }), 503
     header = request.headers.get("Authorization", "")
     supplied = header[7:] if header.startswith("Bearer ") else ""
     if supplied and hmac.compare_digest(supplied.encode(), expected.encode()):
@@ -146,22 +165,41 @@ def _invalid_id_response(match_id: str):
 
 
 # Computed results, most recently used last; bounded so memory stays flat.
-_cache: OrderedDict[str, dict] = OrderedDict()
+# Each entry keeps the fingerprint of the match files it was computed from:
+# with several worker processes (gunicorn -w 2) every process sees an upload
+# or an invalidation through the files, not only the one that handled it.
+_cache: OrderedDict[str, tuple[tuple, dict]] = OrderedDict()
 _cache_lock = threading.Lock()
 _compute_locks: dict[str, threading.Lock] = {}
+# Touched by /invalidate: changes the fingerprint for every process
+RECOMPUTE_MARK = ".recompute"
 
 
-def _cache_get(match_id: str) -> dict | None:
+def _fingerprint(match_dir: Path) -> tuple:
+    """(name, mtime, size) of the files a match is computed from."""
+    try:
+        files = sorted(
+            p for p in match_dir.iterdir()
+            if p.suffix.lower() == ".csv" or p.name in ("meta.json", RECOMPUTE_MARK)
+        )
+        return tuple((p.name, st.st_mtime_ns, st.st_size) for p in files for st in [p.stat()])
+    except FileNotFoundError:
+        return ()
+
+
+def _cache_get(match_id: str, fingerprint: tuple | None = None) -> dict | None:
+    """The cached result, None when absent or computed from other files."""
     with _cache_lock:
-        result = _cache.get(match_id)
-        if result is not None:
-            _cache.move_to_end(match_id)
-        return result
+        entry = _cache.get(match_id)
+        if entry is None or (fingerprint is not None and entry[0] != fingerprint):
+            return None
+        _cache.move_to_end(match_id)
+        return entry[1]
 
 
-def _cache_put(match_id: str, result: dict) -> None:
+def _cache_put(match_id: str, result: dict, fingerprint: tuple = ()) -> None:
     with _cache_lock:
-        _cache[match_id] = result
+        _cache[match_id] = (fingerprint, result)
         _cache.move_to_end(match_id)
         while len(_cache) > CACHE_SIZE:
             _cache.popitem(last=False)
@@ -172,46 +210,52 @@ def _invalidate_cache(match_id: str) -> None:
         _cache.pop(match_id, None)
 
 
+def _compute_dir(match_id: str, csv_dir: Path, meta_dir: Path) -> dict:
+    """Analytics of the CSVs in *csv_dir* (meta.json read from *meta_dir*)."""
+    result = compute_all(load_csvs(str(csv_dir)))
+    result["analytics"]["match_id"] = match_id
+
+    # Optional meta.json for venue/date/court
+    meta_path = meta_dir / "meta.json"
+    if meta_path.exists():
+        try:
+            with open(meta_path, encoding="utf-8") as f:
+                meta = json.load(f)
+            for key in ("date", "venue", "court"):
+                if key in meta:
+                    result["analytics"][key] = meta[key]
+        except (OSError, ValueError):
+            logger.warning("Ignoring unreadable %s", meta_path)
+
+    # If date still empty, derive it from the CSV modification time
+    if not result["analytics"].get("date"):
+        csv_file = csv_dir / "players_frames.csv"
+        if csv_file.exists():
+            mtime = csv_file.stat().st_mtime
+            result["analytics"]["date"] = datetime.fromtimestamp(mtime).strftime("%Y-%m-%d")
+
+    return _sanitize(result)
+
+
 def _compute_match(match_id: str) -> dict | None:
     """Load CSVs and compute analytics for a match (cached, one computation at a time per match)."""
-    cached = _cache_get(match_id)
+    match_dir = _get_match_dir(match_id)
+    fingerprint = _fingerprint(match_dir)
+    cached = _cache_get(match_id, fingerprint)
     if cached is not None:
         return cached
 
-    match_dir = _get_match_dir(match_id)
     with _cache_lock:
         lock = _compute_locks.setdefault(match_id, threading.Lock())
     with lock:
-        cached = _cache_get(match_id)  # computed by another request meanwhile
+        fingerprint = _fingerprint(match_dir)
+        cached = _cache_get(match_id, fingerprint)  # computed by another request meanwhile
         if cached is not None:
             return cached
         if not match_dir.is_dir():
             return None
-
-        result = compute_all(load_csvs(str(match_dir)))
-        result["analytics"]["match_id"] = match_id
-
-        # Optional meta.json for venue/date/court
-        meta_path = match_dir / "meta.json"
-        if meta_path.exists():
-            try:
-                with open(meta_path, encoding="utf-8") as f:
-                    meta = json.load(f)
-                for key in ("date", "venue", "court"):
-                    if key in meta:
-                        result["analytics"][key] = meta[key]
-            except (OSError, ValueError):
-                logger.warning("Ignoring unreadable %s", meta_path)
-
-        # If date still empty, derive it from the CSV modification time
-        if not result["analytics"].get("date"):
-            csv_file = match_dir / "players_frames.csv"
-            if csv_file.exists():
-                mtime = csv_file.stat().st_mtime
-                result["analytics"]["date"] = datetime.fromtimestamp(mtime).strftime("%Y-%m-%d")
-
-        result = _sanitize(result)
-        _cache_put(match_id, result)
+        result = _compute_dir(match_id, match_dir, match_dir)
+        _cache_put(match_id, result, fingerprint)
         return result
 
 
@@ -327,35 +371,46 @@ def upload_match():
     if not accepted:
         return jsonify({"error": "Aucun fichier CSV reçu", "files_rejected": rejected}), 400
 
-    match_dir.mkdir(parents=True, exist_ok=True)
-    if exists:
-        _remove_csvs(match_dir)  # replace the whole match, no stale files
-
+    # The new files are checked and computed in a staging folder first: an
+    # upload that fails never deletes the match already there.
+    staging = Path(tempfile.mkdtemp(prefix=".upload-", dir=DATA_DIR))
     saved: list[str] = []
-    for name, f in accepted:
-        stem, n = name[:-4], 1
-        while name in saved:  # two uploads with the same sanitized name
-            n += 1
-            name = f"{stem}_{n}.csv"
-        f.save(str(match_dir / name))
-        saved.append(name)
+    status, player_count, stored = "ok", 0, False
+    try:
+        for name, f in accepted:
+            stem, n = name[:-4], 1
+            while name in saved:  # two uploads with the same sanitized name
+                n += 1
+                name = f"{stem}_{n}.csv"
+            f.save(str(staging / name))
+            saved.append(name)
 
-    _invalidate_cache(match_id)
-    detected = {k: (Path(v).name if v else None) for k, v in detect_csv_files(str(match_dir)).items()}
-    missing = [k for k in REQUIRED_CSV if detected.get(k) is None]
+        detected = {k: (Path(v).name if v else None) for k, v in detect_csv_files(str(staging)).items()}
+        missing = [k for k in REQUIRED_CSV if detected.get(k) is None]
+        result = None
+        if missing:
+            status = "error: fichiers requis manquants : " + ", ".join(missing)
+        else:
+            try:
+                result = _compute_dir(match_id, staging, match_dir)
+            except ValueError as e:  # our own validation messages are safe to show
+                status = f"error: {e}"
+            except Exception:
+                logger.exception("Computation failed after upload of %s", match_id)
+                status = "error: le calcul des statistiques a échoué"
 
-    status, player_count = "ok", 0
-    if missing:
-        status = "error: fichiers requis manquants : " + ", ".join(missing)
-    else:
-        try:
-            result = _compute_match(match_id)
-            player_count = len(result.get("players", [])) if result else 0
-        except ValueError as e:  # our own validation messages are safe to show
-            status = f"error: {e}"
-        except Exception:
-            logger.exception("Computation failed after upload of %s", match_id)
-            status = "error: le calcul des statistiques a échoué"
+        if result is not None:
+            match_dir.mkdir(parents=True, exist_ok=True)
+            if exists:
+                _remove_csvs(match_dir)  # replace the whole match, no stale files
+            for name in saved:
+                os.replace(staging / name, match_dir / name)
+            _invalidate_cache(match_id)
+            _cache_put(match_id, result, _fingerprint(match_dir))
+            player_count = len(result.get("players", []))
+            stored = True
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
 
     return jsonify({
         "match_id": match_id,
@@ -365,6 +420,8 @@ def upload_match():
         "missing_required": missing,
         "status": status,
         "players_detected": player_count,
+        # False: nothing was stored (an existing match was left as it was)
+        "stored": stored,
     })
 
 
@@ -375,10 +432,12 @@ def invalidate_match(match_id: str):
     if denied:
         return denied
     try:
-        _get_match_dir(match_id)
+        match_dir = _get_match_dir(match_id)
     except InvalidMatchId:
         return _invalid_id_response(match_id)
     _invalidate_cache(match_id)
+    if match_dir.is_dir():
+        (match_dir / RECOMPUTE_MARK).write_text(str(time.time_ns()))  # seen by every process
     return jsonify({"status": "cache invalidated", "match_id": match_id})
 
 
@@ -391,7 +450,7 @@ def list_matches():
             matches.append({
                 "match_id": d.name,
                 "csv_count": len(list(d.glob("*.csv"))),
-                "computed": _cache_get(d.name) is not None,
+                "computed": _cache_get(d.name, _fingerprint(d)) is not None,
             })
     return jsonify({"matches": matches})
 
@@ -432,6 +491,7 @@ if __name__ == "__main__":
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--debug", action="store_true", default=False)
     args = parser.parse_args()
+    DEV_SERVER = True  # local development: uploads may stay open
 
     print(f"SPOVIO Backend starting on http://{args.host}:{args.port}")
     print(f"Data directory: {DATA_DIR}")

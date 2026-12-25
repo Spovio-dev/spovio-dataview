@@ -221,6 +221,29 @@ def test_net_cord_shot_lands_after_the_net():
     assert _target_map(hits, "J1", {0: "balle_au_filet"}, seq)[0]["y"] == 10.0
 
 
+def test_landing_dots_carry_the_time_of_their_shot():
+    """The Heatmap replay shows each landing dot at the time of its hit, the
+    same time as the shot's trajectory (not the time of the impact)."""
+    from spovio_metrics.shots import _target_map, _trajectories
+
+    hits = pd.DataFrame({
+        "frame": [100, 130, 150, 190],
+        "t_s": [4.0, 5.2, 6.0, 7.6],
+        "event": ["player_hit", "floor_bounce", "player_hit", "floor_bounce"],
+        "player": ["J1", None, "J3", None],
+        "X": [5.0, 6.0, 6.0, 4.0], "Y": [3.0, 16.0, 17.0, 4.0],
+        "speed_out_ms": [12.0, np.nan, 10.0, np.nan],
+        "in_rally": [True, True, True, True],
+    })
+    calls = {0: "rebond_sol", 2: "rebond_sol"}
+    seq = EventSeq(hits)
+    j1 = _target_map(hits, "J1", calls, seq)
+    assert [t["t_s"] for t in j1] == [4.0]
+    assert j1[0]["t_s"] == _trajectories(hits, "J1", calls)[0]["t_s"]
+    # counter-test: the other player's dot has its own hit time
+    assert [t["t_s"] for t in _target_map(hits, "J3", calls, seq)] == [6.0]
+
+
 
 def _volley_rally(volley_x, volley_y):
     """J1 hits, J3 volleys (ball position given by *volley_x/y*), J1 hits again."""
@@ -287,9 +310,25 @@ def test_changing_ends_is_not_covering_the_court():
     m = compute_position(moving, None, "J1")["coverage"]
     s = compute_position(still, None, "J1")["coverage"]
     assert m["vertical_pct"] > s["vertical_pct"] and m["horizontal_pct"] > s["horizontal_pct"]
-    # surface (fallback) never above 100 %, even after changing ends
-    grid = pd.DataFrame([{"x_m": x / 2, "y_m": y / 2} for x in range(21) for y in range(41)])
-    assert _compute_surface_grid(grid) == 100
+    # surface never above 100 %, even after changing ends: the whole court,
+    # 1 s in every spot, is the whole own half
+    whole = [{"x_m": x / 2, "y_m": y / 2} for x in range(21) for y in range(41)]
+    assert _compute_surface_grid(pd.DataFrame(whole * FPS)) == 100
+    # counter-test: crossing every spot in one frame covers nothing
+    assert _compute_surface_grid(pd.DataFrame(whole)) == 0
+
+
+def test_surface_does_not_depend_on_the_heatmap_csv():
+    """The heatmap CSV only lists the visited cells: its share of rows is not
+    the court covered.  The surface is the fixed half-court grid."""
+    from spovio_metrics.position import compute_position
+
+    pf = _still_players(100, lambda f: False)  # 4 s on one spot each
+    visited_only = pd.DataFrame([{"player": "J1", "view": "folded", "x_from_m": 7.5,
+                                  "x_to_m": 7.75, "y_from_m": 3.0, "y_to_m": 3.25,
+                                  "seconds": 4.0}])
+    with_csv = compute_position(pf, visited_only, "J1")["surface_pct"]
+    assert with_csv == compute_position(pf, None, "J1")["surface_pct"] == 0.2  # 1 cell of 400
 
 
 def _one_shot(hitter, hit_xy, bounce_xy):
@@ -532,3 +571,82 @@ def test_hit_zone_reads_the_player_at_the_hit():
     assert _hit_zone_of([5.9, 5.95, 6.1, 6.2, 6.3]) == {"net": 0, "mid": 0, "back": 1}
     # counter-test: standing still at 4 m is mid-court
     assert _hit_zone_of([4.0] * 5) == {"net": 0, "mid": 1, "back": 0}
+
+
+def _one_player_speeds(speeds):
+    rows = [{"frame": f, "t": f / FPS, "player": "J1", "x_m": 5.0, "y_m": 3.0,
+             "speed_ms": v, "in_play": True} for f, v in enumerate(speeds)]
+    return pd.DataFrame(rows)
+
+
+def test_missing_speeds_are_not_stops():
+    """A missing speed is unknown, not 0 m/s: it does not inflate the load nor
+    add "faible" time."""
+    from spovio_metrics.intensity import compute_intensity
+
+    rng = np.random.default_rng(0)
+    speeds = 2.5 + 0.2 * rng.standard_normal(1500)
+    full = compute_intensity(_one_player_speeds(speeds), 60.0, "J1")
+    holed = speeds.copy()
+    holed[rng.random(len(holed)) < 0.2] = np.nan  # 20 % of the frames lost
+    gaps = compute_intensity(_one_player_speeds(holed), 60.0, "J1")
+    assert gaps["player_load"] == pytest.approx(full["player_load"], rel=0.15)
+    assert gaps["distribution"] == full["distribution"]
+    # counter-test: real stops (0 m/s) do raise the load
+    stops = speeds.copy()
+    stops[::5] = 0.0
+    assert compute_intensity(_one_player_speeds(stops), 60.0, "J1")["player_load"] > 1.5 * full["player_load"]
+
+
+@pytest.mark.parametrize("serve_player", ["J3", 3, "3", 3.0])
+def test_serve_player_in_any_format(serve_player):
+    """serves_all may name the server 'J3' or 3: both rebuild his rallies."""
+    from spovio_metrics.pipeline import _add_far_team_rallies
+
+    rallies = pd.DataFrame([{"rally": 1, "server": "J1", "start_frame": 0, "end_frame": 100}])
+    serves = pd.DataFrame([{"frame_hit": 200, "serve_player": serve_player}])
+    pf = pd.DataFrame({"frame": [0, 400]})
+    out = _add_far_team_rallies(rallies, serves, pf)
+    assert list(out["server"]) == ["J1", "J3"]
+
+
+def test_return_without_measured_height_has_no_type():
+    """A return whose height over the net was not recorded is not a flat return."""
+    from spovio_metrics.events import _clearance_after
+
+    seq = EventSeq(pd.DataFrame([
+        {"frame": 0, "event": "player_hit", "player": "J3", "X": 5.0, "Y": 15.0},
+        {"frame": 10, "event": "net_crossing", "X": 5.0, "Y": 10.0},
+    ]))
+    assert np.isnan(_clearance_after(seq, 0))
+    measured = EventSeq(pd.DataFrame([
+        {"frame": 0, "event": "player_hit", "player": "J3", "X": 5.0, "Y": 15.0},
+        {"frame": 10, "event": "net_crossing", "X": 5.0, "Y": 10.0, "clearance_over_net_m": 0.6},
+    ]))
+    assert _clearance_after(measured, 0) == 0.6
+
+
+def test_heatmap_replay_follows_the_player_over_time():
+    """The Heatmap replay sums the time spent in each 0.5 m cell slice by
+    slice: before half-time only the first spot is lit, the far end is read
+    in the player's own half, and missing positions count for nothing."""
+    from spovio_metrics.position import heatmap_replay
+
+    n = 250  # 10 s per spot at 25 fps
+    pf = pd.DataFrame({
+        "frame": np.arange(3 * n),
+        "player": "J1",
+        # 1st spot (2.2, 2.2); 2nd spot at the far end (7.8, 17.8) = (2.2, 2.2)
+        # in his own half; 3rd stretch: position lost
+        "x_m": [2.2] * n + [7.8] * n + [np.nan] * n,
+        "y_m": [2.2] * n + [17.8] * n + [np.nan] * n,
+    })
+    rep = heatmap_replay(pf, "J1", duration_s=30.0)
+    assert rep["bins"] == 60 and rep["bin_s"] == 0.5
+    assert [(c["x"], c["y"]) for c in rep["cells"]] == [(2.25, 2.25)]
+    slices = dict(rep["cells"][0]["s"])
+    assert sum(v for i, v in slices.items() if i < 20) == 10.0    # first 10 s
+    assert sum(slices.values()) == 20.0                          # lost frames: 0
+    # counter-test: a player never tracked has no replay
+    assert heatmap_replay(pf, "J2", duration_s=30.0) is None
+    assert heatmap_replay(pf.assign(x_m=np.nan), "J1", duration_s=30.0) is None

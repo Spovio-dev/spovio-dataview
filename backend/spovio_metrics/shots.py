@@ -166,7 +166,7 @@ def compute_shots(
         c for c in (_clearance_after(seq, hits.index.get_loc(idx)) for idx in player_hits.index)
         if c > 0
     ]
-    avg_height_over_net = round(float(np.mean(clearances)), 2) if clearances else 0.0
+    avg_height_over_net = round(float(np.mean(clearances)), 2) if clearances else None
 
     # --- speed by stroke type ---
     speed_by_type = {}
@@ -330,8 +330,9 @@ def _trajectories(hits: pd.DataFrame, player: str, calls: dict[int, str]) -> lis
 def _target_map(
     hits: pd.DataFrame, player: str, calls: dict[int, str], seq: EventSeq,
 ) -> list[dict]:
-    """Where each shot lands (its next impact), with the shot's status and the
-    half the hitter stood in ("low": y < NET_Y)."""
+    """Where each shot lands (its next impact), with the shot's status, the
+    half the hitter stood in ("low": y < NET_Y) and the time of the hit
+    (``t_s``, as in the trajectories, for the replay)."""
     team = PLAYER_TEAM[player]
     in_rally_mask = hits.get("in_rally", True)
     player_hits = hits[
@@ -351,6 +352,7 @@ def _target_map(
                 "type": status,
                 "is_fault": status in FAULT_STATUS,
                 "hitter_half": seq.hitter_half(pos, team),
+                "t_s": round(_safe_float(hits.iloc[pos].get("t_s")), 2),
             })
     return targets
 

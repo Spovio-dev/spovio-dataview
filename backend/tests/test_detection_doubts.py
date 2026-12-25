@@ -41,6 +41,11 @@ CROSS = _ev(5, "net_crossing", x=5.0, y=10.0)
         ([CROSS, _ev(9, "floor_bounce", x=5.0, y=10.3)], "in", False, "bounce_at_net"),
         ([CROSS, _ev(9, "floor_bounce", x=9.8, y=15.0)], "in", False, "bounce_at_glass"),
         ([CROSS, _ev(9, "floor_bounce", x=5.0, y=19.8)], "in", False, "bounce_at_glass"),
+        # just beyond a line the ball may have met the glass: out, with a doubt
+        ([CROSS, _ev(9, "floor_bounce", x=-0.05, y=15.0)], "out", False, "bounce_at_line"),
+        ([CROSS, _ev(9, "floor_bounce", x=5.0, y=20.3)], "out", False, "bounce_at_line"),
+        # counter-test: well beyond the line, out for sure
+        ([CROSS, _ev(9, "floor_bounce", x=-1.0, y=15.0)], "out", True, ""),
         # bounce at the hitter's own glass: legal, the walk goes on
         (
             [_ev(3, "floor_bounce", x=0.2, y=3.0), CROSS, _ev(9, "floor_bounce", x=5.0, y=15.0)],

@@ -26,6 +26,14 @@ BALL_SPEED_MAX_KMH = 180.0
 # exchanges inside points are faster); ball pickups are 1-2 slow hits
 PLAY_ON_MAX_GAP_S = 3.0
 PLAY_ON_MIN_HITS = 3
+# Surface covered: cells of SURFACE_CELL_M of the player's own half where he
+# spent at least SURFACE_MIN_S (a cell crossed in one frame is not covered)
+SURFACE_CELL_M = 0.5
+SURFACE_MIN_S = 0.5
+
+# Heatmap replay: time spent in each cell of the player's own half (0.5 m
+# cells, as for the surface), in HEAT_REPLAY_BINS equal slices of the video
+HEAT_REPLAY_BINS = 60
 # Intensity buckets (m/s)
 INTENSITY_LOW = 1.5
 INTENSITY_HIGH = 3.5

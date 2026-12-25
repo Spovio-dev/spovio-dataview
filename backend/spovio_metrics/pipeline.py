@@ -7,13 +7,13 @@ import pandas as pd
 
 from .constants import BALL_SPEED_MAX_KMH, FPS, PLAYER_SLOT, PLAYER_SPEED_MAX_KMH, PLAYER_TEAM
 from .cross import compute_cross_csv
-from .enriched import compute_enriched
+from .enriched import compute_enriched, player_id
 from .events import EventSeq, FrameIndex, _mark_in_rally
 from .intensity import compute_intensity
 from .points import (
     compute_contribution, compute_match_stats, compute_point_confidence, compute_serve_returns,
 )
-from .position import _heatmap_cells, _performance_score, compute_position
+from .position import _heatmap_cells, _performance_score, compute_position, heatmap_replay
 from .rallies import (
     ball_in_play_s, compute_rally_outcomes, detect_second_serves, played_on_hits,
     select_match_rallies,
@@ -102,9 +102,8 @@ def _add_far_team_rallies(
 
     # Every detected serve is match play (the AI's warm-up label is not used)
     match_serves = serves_all.copy()
-    match_serves["server"] = match_serves["serve_player"].apply(
-        lambda v: f"J{int(float(v))}" if pd.notna(v) else ""
-    )
+    # 'J2', 2, '2' or 2.0: the same player (int('J2') crashed)
+    match_serves["server"] = match_serves["serve_player"].apply(player_id)
     far_serves = match_serves[match_serves["server"].isin(missing_servers)].sort_values("frame_hit")
     if far_serves.empty:
         return rallies
@@ -273,6 +272,7 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "coverage": pos.get("coverage", {}),
             "zones": pos.get("zones", {}),
             "heatmap_cells": _heatmap_cells(heatmap, p),
+            "heatmap_replay": heatmap_replay(pf, p, duration_s),
         }
         intensity_data[p] = intens
         intensity_data[p]["reaction_time"] = cross["reaction_time"]

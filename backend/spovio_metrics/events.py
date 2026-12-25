@@ -125,6 +125,7 @@ class ShotJudgement:
     - ``missed_hit``       the ball came back over the net with no hit detected
     - ``bounce_at_net``    bounce right at the net, on the opponents' side
     - ``bounce_at_glass``  bounce right at the opponents' glass
+    - ``bounce_at_line``   bounce just beyond a line (< 0.5 m): maybe the glass
     - ``glass_at_floor``   glass hit placed at floor level ("bounce-at-wall")
     - ``predicted_glass``  glass hit predicted, the cameras did not see the ball
     - ``no_position``      bounce without a position
@@ -238,6 +239,11 @@ def judge_shot(
         if not has_xy:
             return _doubtful("in" if crossed else "unknown", "no_position")
         if x < 0 or x > COURT_WIDTH or y < 0 or y > COURT_LENGTH:
+            # Just beyond a line the ball may have met the glass: the AI's
+            # position is not that precise.  Out, with a doubt.
+            beyond = max(-x, x - COURT_WIDTH, -y, y - COURT_LENGTH)
+            if beyond < WALL_MARGIN_M:
+                return _doubtful("out", "bounce_at_line")
             return ShotJudgement("out")
         own = _on_own_side(y, half)
         at_net = abs(y - NET_Y) < NET_MARGIN_M
@@ -284,14 +290,14 @@ def classify_shot(
 
 
 def _clearance_after(seq: EventSeq, pos: int, max_ahead: int = 5) -> float:
-    """Height over the net of the shot hit at *pos* (0 when not recorded)."""
+    """Height over the net of the shot hit at *pos* (NaN when not recorded)."""
     for k in range(pos + 1, min(seq.n, pos + max_ahead)):
         if seq.event[k] == "net_crossing":
             c = seq.clearance[k]
-            return float(c) if math.isfinite(c) and c > 0 else 0.0
+            return float(c) if math.isfinite(c) and c > 0 else math.nan
         if seq.event[k] == "player_hit":
             break
-    return 0.0
+    return math.nan
 
 
 def _mark_in_rally(hits: pd.DataFrame, serves_all: pd.DataFrame | None) -> pd.DataFrame:

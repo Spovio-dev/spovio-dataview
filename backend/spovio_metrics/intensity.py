@@ -34,7 +34,9 @@ def compute_intensity(
     pdf["speed_ms"] = pd.to_numeric(pdf["speed_ms"], errors="coerce")
     pdf["t"] = pd.to_numeric(pdf["t"], errors="coerce")
 
-    speeds = pdf["speed_ms"].fillna(0.0).values
+    # A missing speed is unknown, not a stop: it is left out (it counted as
+    # 0 m/s, i.e. "faible" time and a big speed change in the load)
+    speeds = pdf["speed_ms"].dropna().values
 
     # --- intensity distribution ---
     total = len(speeds) or 1
@@ -57,10 +59,12 @@ def compute_intensity(
 
     # --- player load ---
     # Raw: sum of absolute speed changes. Normalize to ~200-350 range for typical padel.
-    in_play = pdf[pdf["in_play"] == True]["speed_ms"].fillna(0.0).values
+    in_play = pdf[pdf["in_play"] == True]["speed_ms"].values  # noqa: E712
     diffs = np.abs(np.diff(in_play))
+    diffs = diffs[np.isfinite(diffs)]  # only changes between two measured frames
     raw_load = float(np.sum(diffs))
-    play_minutes = len(in_play) * DT / 60.0 if len(in_play) > 0 else 1.0
+    # Per minute of measured play: a load rate, not a match total
+    play_minutes = len(diffs) * DT / 60.0 if len(diffs) > 0 else 1.0
     # Normalize: raw_load scaled to ~200-350 range for a typical match
     # Raw load for 16 min is ~5000, for 50 min effective it would be ~15000
     # Target: 250 for average intensity → scale factor = 250 / (raw/play_min * eff_min)

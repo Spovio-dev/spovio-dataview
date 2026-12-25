@@ -25,7 +25,8 @@ gunicorn -w 2 -b 0.0.0.0:$PORT app:app
 | Variable | Default | Role |
 |----------|---------|------|
 | `SPOVIO_DATA_DIR` | `backend/data` | Folder holding one sub-folder per match |
-| `SPOVIO_UPLOAD_TOKEN` | *(unset)* | When set, upload and cache invalidation require `Authorization: Bearer <token>`. **Set it in production.** |
+| `SPOVIO_UPLOAD_TOKEN` | *(unset)* | Upload and cache invalidation require `Authorization: Bearer <token>`. Without it they answer `503` (`upload_token_not_configured`), except under `python app.py` (dev server) or with `SPOVIO_ALLOW_OPEN_UPLOADS`. **Set it in production.** |
+| `SPOVIO_ALLOW_OPEN_UPLOADS` | *(unset)* | `1`/`true`/`yes`: accept uploads without a token when none is set (tests, local gunicorn) |
 | `SPOVIO_MAX_UPLOAD_MB` | `200` | Maximum upload request size |
 | `SPOVIO_CACHE_SIZE` | `16` | Computed matches kept in memory (LRU) |
 | `SPOVIO_CORS_ORIGINS` | *(none)* | Extra allowed origins, comma-separated (localhost:8080/5173 are always allowed) |
@@ -55,8 +56,8 @@ copy numbers such as `hits_events (8).csv` are fine), then by its columns.
 |--------|----------|-------------|
 | `GET` | `/api/analytics/match/<id>` | Full computed analytics |
 | `GET` | `/api/videos/<id>` | Match metadata (title, court, date, players) |
-| `POST` | `/api/match/upload` | Upload the CSV files of a match (token if configured) |
-| `POST` | `/api/match/<id>/invalidate` | Drop the cached result (token if configured) |
+| `POST` | `/api/match/upload` | Upload the CSV files of a match (token) |
+| `POST` | `/api/match/<id>/invalidate` | Drop the cached result, in every process (token) |
 | `GET` | `/api/matches` | List available matches |
 | `GET` | `/api/health` | Health check |
 
@@ -75,7 +76,12 @@ curl -X POST http://127.0.0.1:5000/api/match/upload \
 - An existing match returns `409` (`code: "match_exists"`); send `overwrite=1`
   to replace its files.
 - The response lists `files_saved`, `files_rejected`, the `detected` file per
-  CSV type, `missing_required` and the computation `status`.
+  CSV type, `missing_required`, the computation `status` and `stored`.
+- The files are first saved and computed in a staging folder. Only a
+  successful computation replaces the match (`stored: true`); otherwise the
+  previous match, or no match, is left as it was.
+- The cache keys each result on the match files (name, size, modification
+  time), so every gunicorn worker sees a replaced or invalidated match.
 
 ## Metric conventions
 
@@ -144,6 +150,24 @@ curl -X POST http://127.0.0.1:5000/api/match/upload \
   A value that could not be measured is sent as `null`, never as 0 or 50/50.
   A hit the ball track lost (no X/Y) is placed at the hitter.
 - Displayed shares use largest-remainder rounding, so they sum to 100.
+- Surface covered: the player's own half (positions folded as for coverage) is
+  cut into fixed 0.5 m cells (`SURFACE_CELL_M`); a cell counts when the player
+  spent at least 0.5 s in it (`SURFACE_MIN_S`). The value is covered cells over
+  all cells of the half, so it never exceeds 100 % and does not depend on the
+  heatmap CSV.
+- Heatmap replay (`position.heatmap_replay`): the same folded positions and
+  0.5 m grid, with the seconds spent in each cell for each of
+  `HEAT_REPLAY_BINS` equal slices of the video. The app sums the slices up to
+  a moment to draw the heatmap at that moment; the still heatmap is the whole
+  match. Each landing dot carries the time of its hit (`t_s`).
+- Missing player speeds are left out of the intensity, the load and the
+  intensity time shares; they are never read as a stop. The load is a rate:
+  sum of speed changes per minute of measured play.
+- A bounce outside a line by less than `WALL_MARGIN_M` is a doubtful out
+  (`bounce_at_line`): the score keeps it, no player is credited.
+- A return whose height over the net was not measured gets no return type
+  (it is not counted as flat); a missing mean height is `null`.
+- `serve_player` may be written `J3`, `3` or `3.0`.
 
 ## Code layout
 

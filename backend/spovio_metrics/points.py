@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import numpy as np
 
 from .common import _opponent, _partner, _pct, _safe_float
@@ -212,8 +213,12 @@ def compute_serve_returns(
         ret_pos = ours[0]
         return_total += 1
 
-        # Lob = high ball over the net (clearance read on the net_crossing row)
-        if _clearance_after(seq, ret_pos) > 2.0:
+        # Lob = high ball over the net (clearance read on the net_crossing row);
+        # a height not measured gives no return type (it is not a flat return)
+        clearance = _clearance_after(seq, ret_pos)
+        if not math.isfinite(clearance):
+            pass
+        elif clearance > 2.0:
             landed_y = None
             for k in range(ret_pos + 1, min(hi, ret_pos + 10)):
                 if seq.event[k] == "floor_bounce":

@@ -1,3 +1,5 @@
+> **Document historique.** Les formules et conventions à jour sont dans `backend/README.md` (section *Metric conventions*) et dans le code (`spovio_metrics/`). Ce document décrit le projet initial et certaines formules ont changé depuis.
+
 # SPOVIO — Prompt de développement Backend (Analytics Padel)
 
 ## Contexte
@@ -28,7 +30,7 @@ frame,t,rally,player,x_m,y_m,speed_ms,in_play
 - **speed_ms** : vitesse instantanée en m/s (peut être vide). Max observé : ~7.4 m/s = 26.7 km/h
 - **in_play** : True/False — le joueur est sur le terrain et en phase de jeu
 
-**Équipes :** J1 + J2 = équipe A (fond de court côté Y > 10), J3 + J4 = équipe B (fond côté Y < 10)
+**Équipes :** J1 + J2 = équipe A (commence côté Y < 10), J3 + J4 = équipe B (commence côté Y > 10) ; les équipes changent de côté pendant le match
 
 ### 1.2 `hits_events.csv` (~1 073 lignes)
 ```
@@ -350,7 +352,7 @@ Puis naviguer vers `/analytics/new-match`.
 1. **stroke est toujours vide** — retourner `by_type: null`. Le frontend affiche un mock proportionnel en attendant.
 2. **Conversion m/s → km/h** : multiplier par 3.6
 3. **dt entre frames** = 1/25 = 0.04 s
-4. **Le filet est à Y = 10 m**. Équipe A = fond côté Y > 10. Équipe B = fond côté Y < 10.
+4. **Le filet est à Y = 10 m**. Équipe A commence côté Y < 10, équipe B côté Y > 10 (voir `constants.py`) ; les équipes changent de côté.
 5. **Les noms de fichiers CSV** peuvent avoir des suffixes numériques (ex: `hits_events (8).csv`). Le loader doit être tolérant.
 6. **Pas de Flask en prod** — c'est un backend de test/démo. En production, remplacer par FastAPI ou intégrer dans le backend existant.
 7. **Les valeurs numpy** doivent être converties en types Python natifs avant la sérialisation JSON.
