@@ -7,7 +7,7 @@ import { InfoPopup } from '../InfoPopup';
 import { SECTION_INFO } from '../sectionInfo';
 import type { MatchAnalytics, Trajectory } from '@/types/analytics';
 import { courtStatuses, isShownStatus, statusLabel, trajectoryColor } from '@/lib/shotStatus';
-import { SHOW_UNCERTAIN } from '@/lib/displayMode';
+import { SHOW_STROKE_SIDE, SHOW_UNCERTAIN } from '@/lib/displayMode';
 import { MISSING, fmt, isMeasured } from '@/lib/displayMode';
 import { formatMatchTime, useMatchReplay } from '@/hooks/useMatchReplay';
 import { courtXShare } from '@/lib/court';
@@ -714,6 +714,8 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         const enriched = analyticsData?.enriched?.[playerId];
         if (!enriched) return null;
         const fhbh = enriched.forehand_backhand;
+        // forehand / backhand shares: team version only (not checked on video yet)
+        const showFhbh = SHOW_STROKE_SIDE && (fhbh?.forehand_pct ?? 0) > 0;
         const power = enriched.power_ratio;
         const contact = enriched.contact_quality;
         const targeting = enriched.targeting;
@@ -737,7 +739,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
                 </div>
                 <div className="p-4 sm:p-5 space-y-4">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-                  {(fhbh?.forehand_pct ?? 0) > 0 && (
+                  {showFhbh && (
                     <>
                       <div className="bg-primary/10 rounded-xl p-3 text-center">
                         <p className="text-xl font-extrabold text-primary">{fhbh.forehand_pct}%</p>

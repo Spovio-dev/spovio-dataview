@@ -27,6 +27,8 @@ export const DISPLAY_MODE: DisplayMode = modeFromSearch(
 export const IS_PRODUCTION = DISPLAY_MODE === 'production';
 /** "Non déterminé" shots / points and the uncertain-point notes are shown (not in production). */
 export const SHOW_UNCERTAIN = !IS_PRODUCTION;
+// Forehand / backhand: not checked on video yet, so team version only
+export const SHOW_STROKE_SIDE = !IS_PRODUCTION;
 
 /** Shown for a value that was not measured: never a fake 0. */
 export const MISSING = '—';

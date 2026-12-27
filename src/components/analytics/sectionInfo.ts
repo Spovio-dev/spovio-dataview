@@ -1,4 +1,4 @@
-import { SHOW_UNCERTAIN } from '@/lib/displayMode';
+import { SHOW_STROKE_SIDE, SHOW_UNCERTAIN } from '@/lib/displayMode';
 
 /** A paragraph about doubtful detections: not in production. */
 const aboutUncertain = (text: string): string[] => (SHOW_UNCERTAIN ? [text] : []);
@@ -168,7 +168,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   analyse_avancee: {
     title: 'Analyse Avancée des Frappes',
     paragraphs: [
-      'Part de vos frappes en coup droit et en revers, et votre main dominante.',
+      ...(SHOW_STROKE_SIDE ? ['Part de vos frappes en coup droit et en revers, et votre main dominante.'] : ['Votre main dominante.']),
       'Qualité de contact (quand elle est mesurée) : part de frappes propres et distance moyenne entre la balle et votre poignet à l\'impact.',
       'Interceptions partenaire : nombre de fois où vous avez joué une balle juste après votre partenaire (deux frappes de suite de votre équipe).',
     ],
