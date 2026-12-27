@@ -5,7 +5,7 @@ import type { AnalyticsPlayer } from '../PlayerSelector';
 import { InfoPopup } from '../InfoPopup';
 import { SECTION_INFO } from '../sectionInfo';
 import type { MatchAnalytics } from '@/types/analytics';
-import { IS_PRODUCTION, MISSING } from '@/lib/displayMode';
+import { MISSING } from '@/lib/displayMode';
 
 interface SummaryTabProps {
   player: AnalyticsPlayer;
@@ -82,8 +82,8 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
         <div className="p-6">
 
         <div className="space-y-4">
-          {/* #1 Serve regularity: rests on the serve fault detection, hidden in production */}
-          {!IS_PRODUCTION && (
+          {/* #1 Serve regularity: rests on the serve fault detection */}
+          {(
           <motion.div
             initial={{ opacity: 0, x: -20 }}
             animate={{ opacity: 1, x: 0 }}
@@ -176,8 +176,8 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
 
       {/* Progression — hidden when only one match (no data to show) */}
 
-      {/* AI Coach Tips: fixed rules on uncertain values, hidden in production */}
-      {!IS_PRODUCTION && (
+      {/* AI Coach Tips: fixed rules on uncertain values */}
+      {(
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -240,14 +240,14 @@ export function SummaryTab({ player, analyticsData }: SummaryTabProps) {
               <InfoPopup {...SECTION_INFO.vitesse_avancee} />
             </div>
             <div className="p-4 sm:p-5">
-            <div className={`grid ${IS_PRODUCTION ? 'grid-cols-1' : 'grid-cols-2'} gap-3`}>
+            <div className={`grid grid-cols-2 gap-3`}>
               <div className="bg-primary/10 rounded-xl p-3 text-center">
                 <p className="text-xl font-extrabold text-primary">{sp.speed_p98_kmh} km/h</p>
                 <p className="text-[10px] text-muted-foreground font-semibold uppercase">Vitesse P98</p>
                 <p className="text-[9px] text-muted-foreground">Plus fiable que le max</p>
               </div>
               {/* Another sprint count than the Intensity tab's: hidden in production */}
-              {!IS_PRODUCTION && (
+              {(
                 <div className="bg-orange-500/10 rounded-xl p-3 text-center">
                   <p className="text-xl font-extrabold text-orange-500">{sp.sprints_gt_5ms}</p>
                   <p className="text-[10px] text-muted-foreground font-semibold uppercase">Sprints &gt;18 km/h</p>

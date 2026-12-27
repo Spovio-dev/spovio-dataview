@@ -1,6 +1,5 @@
 import { MapPin, Zap, Target, Users, BarChart3, TrendingUp, Crosshair } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { IS_PRODUCTION } from '@/lib/displayMode';
 
 export type TabType = 'position' | 'intensity' | 'shots' | 'contribution' | 'serve_returns' | 'team' | 'summary';
 
@@ -20,8 +19,8 @@ const ALL_TABS = [
   { id: 'summary' as TabType, label: 'Résumé', shortLabel: 'Résumé', icon: BarChart3 },
 ];
 
-// Contribution rests on the point outcomes (who won each point): hidden in production
-export const VISIBLE_TABS = IS_PRODUCTION ? ALL_TABS.filter((t) => t.id !== 'contribution') : ALL_TABS;
+// Every tab is shown in both display modes
+export const VISIBLE_TABS = ALL_TABS;
 const tabs = VISIBLE_TABS;
 
 export function MetricsTabs({ activeTab, onTabChange, embeddedInHeader = false }: MetricsTabsProps) {

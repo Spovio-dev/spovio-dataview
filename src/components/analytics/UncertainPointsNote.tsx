@@ -1,5 +1,6 @@
 import { HelpCircle } from 'lucide-react';
 import type { DoubtReason, PointConfidence } from '@/types/analytics';
+import { SHOW_UNCERTAIN } from '@/lib/displayMode';
 
 const DOUBT_LABELS: Record<DoubtReason, string> = {
   missed_hit: 'frappe adverse non détectée',
@@ -21,7 +22,7 @@ interface UncertainPointsNoteProps {
 
 /** Points whose call rests on a doubtful AI detection: counted, credited to nobody. */
 export function UncertainPointsNote({ confidence, excludedFrom }: UncertainPointsNoteProps) {
-  if (!confidence || confidence.uncertain <= 0) return null;
+  if (!SHOW_UNCERTAIN || !confidence || confidence.uncertain <= 0) return null;
   const reasons = (Object.entries(confidence.reasons) as [DoubtReason, number][])
     .sort((a, b) => b[1] - a[1])
     .map(([reason, n]) => `${DOUBT_LABELS[reason] ?? reason} (${n})`)

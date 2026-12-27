@@ -1,22 +1,25 @@
-import { IS_PRODUCTION } from '@/lib/displayMode';
+import { SHOW_UNCERTAIN } from '@/lib/displayMode';
+
+/** A paragraph about doubtful detections: not in production. */
+const aboutUncertain = (text: string): string[] => (SHOW_UNCERTAIN ? [text] : []);
 
 /** Help texts shown by <InfoPopup />, one entry per analytics section.
- *  In production mode, texts never mention what is hidden (shot status, score, stroke types). */
+ *  In production mode, texts never mention the "Non déterminé" shots and points. */
 export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] }> = {
   heatmap: {
     title: 'Heatmap Terrain',
     paragraphs: [
       'Visualisation de votre position sur le terrain pendant le match, ramenée dans votre moitié (les changements de côté sont repliés). Les zones chaudes (rouge/jaune) montrent où vous avez passé le plus de temps.',
       'À l\'ouverture, le match est rejoué du début à la fin : la chaleur se construit au fil du temps passé à chaque endroit et chaque impact apparaît au moment de sa frappe. « Rejouer » relance la lecture ; l\'horloge affiche un curseur pour choisir un moment du match.',
-      'Les points colorés représentent vos impacts de balle classés par statut : retour direct, rebond au sol, balle au filet, directe vitre, dehors ou non déterminé. Ce sont les mêmes frappes, avec les mêmes couleurs, que dans les trajectoires de l\'onglet Frappes.',
+      `Les points colorés représentent vos impacts de balle classés par statut : retour direct, rebond au sol, balle au filet, directe vitre${SHOW_UNCERTAIN ? ', dehors ou non déterminé' : ' ou dehors'}. Ce sont les mêmes frappes, avec les mêmes couleurs, que dans les trajectoires de l'onglet Frappes.`,
     ],
   },
   statut_frappes: {
     title: 'Statut des Frappes',
     paragraphs: [
       'Répartition de vos frappes des points du match (tous les services détectés par l\'IA, dès le début de la vidéo) selon leur résultat, décidé par la même règle que le score : retour direct (volée), rebond au sol, balle au filet ou dans votre camp (faute), directe vitre (faute), dehors (faute).',
-      '« Faute de service » : 1er service raté. L\'app le reconnaît quand le même joueur ressert du même côté moins de 15 s après un rallye où seul son service a été joué (après un point, le serveur change de côté). Ce n\'est pas un point : le 2e service suit.',
-      '« Non déterminé » : la dernière frappe d\'un point dont la détection de l\'IA est douteuse. Elle n\'est comptée ni valide ni faute, comme les points non déterminés de la contribution.',
+      'Un 1er service raté compte comme une faute : l\'app le reconnaît quand le même joueur ressert du même côté moins de 15 s après un rallye où seul son service a été joué (après un point, le serveur change de côté). Il est classé selon ce que l\'IA a vu (balle au filet, directe vitre ou dehors) ; s\'il n\'a pas été vu, il n\'apparaît pas sur la heatmap. Ce n\'est pas un point : le 2e service suit.',
+      ...aboutUncertain('« Non déterminé » : la dernière frappe d\'un point dont la détection de l\'IA est douteuse. Elle n\'est comptée ni valide ni faute, comme les points non déterminés de la contribution.'),
       'Cherchez à maximiser vos retours directs et rebonds, tout en minimisant les balles au filet.',
     ],
   },
@@ -203,7 +206,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
     paragraphs: [
       'Répartition des points gagnés par votre équipe : vos winners, ceux de votre partenaire et les fautes de l\'adversaire.',
       'Un pourcentage élevé de winners montre un jeu offensif. Les erreurs adverses reflètent votre bonne pression défensive.',
-      '« Non déterminés » : points où la détection de l\'IA est douteuse (rebond collé à la vitre ou au filet, frappe adverse non vue…). Ils ne sont attribués à personne.',
+      ...aboutUncertain('« Non déterminés » : points où la détection de l\'IA est douteuse (rebond collé à la vitre ou au filet, frappe adverse non vue…). Ils ne sont attribués à personne.'),
     ],
   },
   comment_perdre: {
@@ -211,7 +214,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
     paragraphs: [
       'Répartition des points perdus par votre équipe : vos fautes au filet, vos balles directes dans la vitre adverse ou dehors, les fautes de votre partenaire et les winners adverses.',
       'Identifiez votre source principale de perte pour travailler spécifiquement sur cette faiblesse.',
-      '« Non déterminés » : points où la détection de l\'IA est douteuse. Ils ne sont comptés ni comme vos fautes ni comme winners adverses.',
+      ...aboutUncertain('« Non déterminés » : points où la détection de l\'IA est douteuse. Ils ne sont comptés ni comme vos fautes ni comme winners adverses.'),
     ],
   },
   montees_filet: {
@@ -225,7 +228,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
     title: 'Services',
     paragraphs: [
       'Nombre total de services que vous avez effectués pendant le match.',
-      ...(IS_PRODUCTION ? [] : ['Le pourcentage de winners indique vos aces et services non retournés par l\'adversaire.']),
+      'Le pourcentage de winners indique vos aces et services non retournés par l\'adversaire.',
     ],
   },
   vitesse_service: {
@@ -252,7 +255,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   retours_service: {
     title: 'Retours de Service',
     paragraphs: [
-      ...(IS_PRODUCTION ? [] : ['Le taux d\'erreurs au retour montre votre difficulté à renvoyer les services adverses.']),
+      'Le taux d\'erreurs au retour montre votre difficulté à renvoyer les services adverses.',
       'Le type de retour (plat, lob court, lob long) est déduit de la trajectoire de la balle ; il influence la suite de l\'échange.',
     ],
   },
@@ -289,7 +292,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
     paragraphs: [
       'Statistiques complètes du match au format Grand Slam, réparties en 3 catégories : Match (points gagnés), Service (efficacité au service), Retour (efficacité en retour).',
       'Chaque barre compare votre équipe avec l\'équipe adverse. Le pourcentage indique le taux de réussite.',
-      'L\'IA ne voit pas toujours tout (rebond, vitre ou frappe manqués) : les points incertains comptent dans le score, mais pas dans les aces ni les doubles fautes.',
+      ...aboutUncertain('L\'IA ne voit pas toujours tout (rebond, vitre ou frappe manqués) : les points incertains comptent dans le score, mais pas dans les aces ni les doubles fautes.'),
     ],
   },
   distance_partenaires: {
@@ -316,9 +319,7 @@ export const SECTION_INFO: Record<string, { title: string; paragraphs: string[] 
   meilleures_stats: {
     title: 'Vos Meilleures Stats',
     paragraphs: [
-      IS_PRODUCTION
-        ? 'Vos indicateurs clés du match, avec une évaluation qualitative.'
-        : 'Les 3 indicateurs où vous avez le mieux performé dans ce match, avec une évaluation qualitative.',
+      'Les 3 indicateurs où vous avez le mieux performé dans ce match, avec une évaluation qualitative.',
       'Chaque indicateur est comparé à une moyenne de référence pour évaluer votre niveau.',
     ],
   },

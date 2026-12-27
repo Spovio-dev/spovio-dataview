@@ -359,6 +359,8 @@ export interface MatchAnalytics {
   match_stats: Partial<Record<TeamKey, TeamMatchStats>>;
   /** Points whose call rests on a doubtful AI detection (counted in the score) */
   point_confidence?: PointConfidence;
+  /** "no_sound": the match sound was not analysed, hits chosen without it */
+  hits_source?: 'ai' | 'no_sound';
   summary: PerPlayer<SummaryData>;
   enriched: PerPlayer<EnrichedData>;
   radar: PerPlayer<RadarData>;

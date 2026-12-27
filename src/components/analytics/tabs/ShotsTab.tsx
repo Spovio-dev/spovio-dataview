@@ -6,9 +6,11 @@ import { MetricCard } from '../MetricCard';
 import { InfoPopup } from '../InfoPopup';
 import { SECTION_INFO } from '../sectionInfo';
 import type { MatchAnalytics, Trajectory } from '@/types/analytics';
-import { statusLabel, trajectoryColor, visibleStatuses } from '@/lib/shotStatus';
-import { IS_PRODUCTION, MISSING, fmt, isMeasured } from '@/lib/displayMode';
+import { courtStatuses, isShownStatus, statusLabel, trajectoryColor } from '@/lib/shotStatus';
+import { SHOW_UNCERTAIN } from '@/lib/displayMode';
+import { MISSING, fmt, isMeasured } from '@/lib/displayMode';
 import { formatMatchTime, useMatchReplay } from '@/hooks/useMatchReplay';
+import { courtXShare } from '@/lib/court';
 
 interface TrajectoryItem {
   id: string;
@@ -295,17 +297,18 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
 
     const rTopShots = realData?.best_shots?.length ? realData.best_shots.map((s, i) => ({
       id: s.rank || i + 1,
-      type: `${s.name} ${Math.round(s.speed_kmh)} km/h`,
+      // Production: a shot whose status is doubtful is just a shot
+      type: `${!SHOW_UNCERTAIN && s.name === 'Non déterminé' ? 'Frappe' : s.name} ${Math.round(s.speed_kmh)} km/h`,
       time: s.time || '—',
       icon: [Flame, Zap, Target, Wind, Activity][i % 5],
       iconColor: ['text-primary', 'text-cyan-500', 'text-emerald-500', 'text-primary', 'text-cyan-500'][i % 5],
     })) : null;
 
     if (realData?.trajectories?.length) {
-      const scaleX = (x: number) => 18 + (x / 10.0) * 214;
+      const scaleX = (x: number) => 18 + courtXShare(x) * 214;
       const scaleY = (y: number) => 18 + ((20.0 - y) / 20.0) * 440;
 
-      const realTrajs: TrajectoryItem[] = realData.trajectories.map((t: Trajectory, i: number) => {
+      const realTrajs: TrajectoryItem[] = realData.trajectories.filter((t) => isShownStatus(t.type)).map((t: Trajectory, i: number) => {
         const flip = t.startY > 10;
         const sx = flip ? 10 - t.startX : t.startX;
         const sy = flip ? 20 - t.startY : t.startY;
@@ -407,7 +410,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden pb-1">
           {/* The AI gives no stroke type (forehand, volley, smash...): no stroke filter */}
           {[
-            { id: 'all', label: `Toutes les trajectoires (${totalShots})` },
+            { id: 'all', label: `Toutes les trajectoires (${allTrajs.length})` },
           ].map((tab) => {
             const isActive = selectedCategory === tab.id;
             return (
@@ -564,7 +567,7 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
               // Same statuses as the Heatmap legend (main ones always listed,
               // even at 0), counted on the arrows shown right now.
               const countOf = (name: string) => activeTrajectories.filter((t) => t.name === name).length;
-              const groups = visibleStatuses(realData?.status_counts).map((k) => ({
+              const groups = courtStatuses(realData?.status_counts).map((k) => ({
                 name: statusLabel(k), count: countOf(statusLabel(k)), color: trajectoryColor(k),
               }));
               const listed = new Set(groups.map((g) => g.name));
@@ -720,8 +723,8 @@ export function ShotsTab({ player, analyticsData }: ShotsTabProps) {
         return (
           <>
             {/* Forehand/backhand, power, contact quality and partner interceptions:
-                not reliable enough, hidden in production */}
-            {!IS_PRODUCTION && ((fhbh?.forehand_pct ?? 0) > 0 || (power?.avg_ratio ?? 0) > 0
+                not reliable enough */}
+            {((fhbh?.forehand_pct ?? 0) > 0 || (power?.avg_ratio ?? 0) > 0
               || (contact?.total_analyzed ?? 0) > 0 || (teamRepeat?.count ?? 0) > 0) && (
               <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.3 }}
                 className="bg-card text-card-foreground border border-border rounded-2xl shadow-sm overflow-hidden">

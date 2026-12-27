@@ -7,7 +7,7 @@ import { SECTION_INFO } from '../sectionInfo';
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer, Legend, Tooltip, LineChart, Line, XAxis, YAxis, CartesianGrid, ReferenceArea, ReferenceLine } from 'recharts';
 import type { AnalyticsPlayer } from '../PlayerSelector';
 import type { MatchAnalytics, RadarData } from '@/types/analytics';
-import { IS_PRODUCTION, MISSING, fmt, isMeasured } from '@/lib/displayMode';
+import { MISSING, fmt, isMeasured } from '@/lib/displayMode';
 
 /** A share, "—" when not measured */
 const pctText = (v: number | null | undefined) => fmt(v, '%');
@@ -107,8 +107,8 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
 
   return (
     <div className="space-y-6">
-      {/* Radar Chart — 6 Key Metrics: arbitrary 0-100 scales, hidden in production */}
-      {!IS_PRODUCTION && (
+      {/* Radar Chart — 6 Key Metrics: arbitrary 0-100 scales */}
+      {(
       <motion.div
         initial={{ opacity: 0, scale: 0.9 }}
         animate={{ opacity: 1, scale: 1 }}
@@ -352,8 +352,8 @@ export function TeamTab({ player, analyticsData }: TeamTabProps) {
           </div>
         </div>
 
-        {/* Advice: a fixed rule of thumb, hidden in production */}
-        {!IS_PRODUCTION && isMeasured(effortYou) && isMeasured(effortPartner) && Math.abs(effortYou - effortPartner) > 15 && (
+        {/* Advice: a fixed rule of thumb */}
+        {isMeasured(effortYou) && isMeasured(effortPartner) && Math.abs(effortYou - effortPartner) > 15 && (
           <div className="mt-4 p-3 bg-primary/10 border border-primary/20 rounded-xl flex items-center gap-2 text-foreground">
             <Sparkles className="w-4 h-4 text-primary shrink-0" />
             <p className="text-sm font-medium">Déséquilibre notable : pensez à alterner les montées au filet.</p>

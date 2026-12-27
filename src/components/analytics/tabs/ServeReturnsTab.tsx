@@ -7,7 +7,7 @@ import { MetricCard } from '../MetricCard';
 import { InfoPopup } from '../InfoPopup';
 import { SECTION_INFO } from '../sectionInfo';
 import type { MatchAnalytics } from '@/types/analytics';
-import { IS_PRODUCTION, fmt } from '@/lib/displayMode';
+import { fmt } from '@/lib/displayMode';
 
 
 interface ServeReturnsTabProps {
@@ -83,7 +83,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
           value={`${serveCount}`}
           subValue="Total services effectués"
           // Winners rest on the point outcomes: hidden in production
-          badge={IS_PRODUCTION ? undefined : { text: `${serveWinnersPct}% winners`, trend: 'trophy' }}
+          badge={{ text: `${serveWinnersPct}% winners`, trend: 'trophy' }}
           color="primary"
           infoKey="services_total"
         />
@@ -98,8 +98,8 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
         />
       </div>
 
-      {/* 1st / 2nd Serve Breakdown: rests on the serve fault detection, hidden in production */}
-      {!IS_PRODUCTION && (
+      {/* 1st / 2nd Serve Breakdown: rests on the serve fault detection */}
+      {(
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -213,7 +213,7 @@ export function ServeReturnsTab({ player, analyticsData }: ServeReturnsTabProps)
         </div>
         <div className="p-6">
         {/* Return errors rest on the point outcomes: hidden in production */}
-        {!IS_PRODUCTION && (
+        {(
           <div className="mb-4 bg-rose-500/10 rounded-xl p-3 flex items-center justify-between">
             <span className="text-xs font-semibold text-muted-foreground uppercase">Erreurs au retour</span>
             <span className="text-lg font-extrabold text-rose-500">{returnErrorsPct}%</span>

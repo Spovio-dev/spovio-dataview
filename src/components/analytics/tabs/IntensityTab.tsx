@@ -7,7 +7,7 @@ import { CircularGauge } from '../CircularGauge';
 import { InfoPopup } from '../InfoPopup';
 import { SECTION_INFO } from '../sectionInfo';
 import type { MatchAnalytics } from '@/types/analytics';
-import { IS_PRODUCTION, MISSING, fmt } from '@/lib/displayMode';
+import { MISSING, fmt } from '@/lib/displayMode';
 
 interface IntensityTabProps {
   player: AnalyticsPlayer;
@@ -140,8 +140,8 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
         <div className="p-6">
 
         <div className="space-y-3">
-          {/* Player load: arbitrary scale, hidden in production */}
-          {!IS_PRODUCTION && (
+          {/* Player load: arbitrary scale */}
+          {(
             <div className="flex items-center justify-between">
               <span className="text-sm">Charge par minute :</span>
               <span className="text-xl font-bold text-foreground">{fmt(playerLoad)}</span>
@@ -160,8 +160,8 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
           </div>
         </div>
 
-        {/* Recovery: a rule of thumb, not a measure, hidden in production */}
-        {!IS_PRODUCTION && (
+        {/* Recovery: a rule of thumb, not a measure */}
+        {(
           <div className="mt-4 p-3 bg-primary/10 border border-primary/20 rounded-xl flex items-center gap-2 text-foreground">
             <Clock className="w-4 h-4 text-primary shrink-0" />
             <p className="text-sm">
@@ -217,8 +217,8 @@ export function IntensityTab({ player, analyticsData }: IntensityTabProps) {
         </div>
       </motion.div>
 
-      {/* Reaction time: the AI's reaction window caps it, hidden in production */}
-      {!IS_PRODUCTION && realData?.reaction_time && (
+      {/* Reaction time: the AI's reaction window caps it */}
+      {realData?.reaction_time && (
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}

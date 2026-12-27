@@ -5,9 +5,10 @@ import { InfoPopup } from './InfoPopup';
 import { SECTION_INFO } from './sectionInfo';
 import type { AnalyticsPlayer } from './PlayerSelector';
 import type { MatchAnalytics } from '@/types/analytics';
-import { SHOT_STATUS_COLOR, SHOT_STATUS_LABEL, statusColor, visibleStatuses } from '@/lib/shotStatus';
-import { IS_PRODUCTION, fmt } from '@/lib/displayMode';
+import { SHOT_STATUS_COLOR, SHOT_STATUS_LABEL, courtStatuses, isShownStatus, statusColor } from '@/lib/shotStatus';
+import { fmt } from '@/lib/displayMode';
 import { formatMatchTime, useMatchReplay } from '@/hooks/useMatchReplay';
+import { courtXShare } from '@/lib/court';
 
 interface HeatmapProps {
   player?: AnalyticsPlayer;
@@ -53,7 +54,7 @@ function toBlobs(cells: { x: number; y: number; v: number }[]): Blob[] | null {
     const cx = c.y >= 10 ? 10 - c.x : c.x;
     const cy = c.y >= 10 ? 20 - c.y : c.y;
     return {
-      x: M + (cx / 10) * CW,
+      x: M + courtXShare(cx) * CW,
       y: M + ((20 - cy) / 20) * CH,
       r: 14 + norm * 32,
       i: Math.min(1, 0.3 + norm * 0.7),
@@ -253,7 +254,7 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
   );
 
   const realLandings = useMemo((): BallLanding[] | null => {
-    const tm = realShots?.target_map;
+    const tm = realShots?.target_map?.filter((t) => isShownStatus(t.type));
     if (!tm?.length) return null;
     return tm.map((t, i) => {
       // Apply Team B symmetry, then force all dots to opponent's side (y>=10 → top/LEFT)
@@ -262,7 +263,7 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
       if (ty < 10) { tx = 10 - tx; ty = 20 - ty; }
       return {
         id: i,
-        x: M + (tx / 10) * CW,
+        x: M + courtXShare(tx) * CW,
         y: M + ((20 - ty) / 20) * CH,
         color: statusColor(t.type),
         size: 2.2,
@@ -313,7 +314,7 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
       const ss = realPos.shot_status;
       // Counts come from the same per-shot calls as the court dots
       const counts = realShots?.status_counts;
-      const keys = visibleStatuses(counts ?? ss);
+      const keys = courtStatuses(counts ?? ss);
       // "Non déterminé" stays on the court legend (grey dots), not in the bars
       const zones = keys.filter((k) => k !== 'incertain').map((k) => ({
         label: SHOT_STATUS_LABEL[k], pct: ss[k] ?? 0, color: SHOT_STATUS_COLOR[k], delta: "",
@@ -478,8 +479,8 @@ export function Heatmap({ player, analyticsData }: HeatmapProps) {
           </div>
         </section>
 
-        {/* Right: shot status (rests on the point outcomes), hidden in production */}
-        {!IS_PRODUCTION && (
+        {/* Right: shot status (rests on the point outcomes) */}
+        {(
         <aside className="lg:w-80 flex flex-col gap-0 rounded-2xl bg-card/60 border border-border/60 shadow-sm overflow-hidden">
           <div className="flex items-center justify-between px-3 py-2 bg-gradient-to-r from-cyan-500 to-blue-600">
             <div className="flex items-center gap-1.5">

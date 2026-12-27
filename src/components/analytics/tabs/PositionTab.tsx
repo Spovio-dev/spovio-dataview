@@ -8,7 +8,7 @@ import { Heatmap } from '../Heatmap';
 import { InfoPopup } from '../InfoPopup';
 import { SECTION_INFO } from '../sectionInfo';
 import type { MatchAnalytics, TimelinePoint } from '@/types/analytics';
-import { IS_PRODUCTION, fmt, isMeasured } from '@/lib/displayMode';
+import { fmt, isMeasured } from '@/lib/displayMode';
 
 interface PositionTabProps {
   player: AnalyticsPlayer;
@@ -123,8 +123,8 @@ export function PositionTab({ player, players, onSelectPlayer, analyticsData }: 
                       <div className="text-[9px] sm:text-[10px] text-muted-foreground mt-0.5">frappes</div>
                     </div>
                   </div>
-                  {/* Performance: a mix of other values with arbitrary weights, hidden in production */}
-                  {!IS_PRODUCTION && isMeasured(p.performanceScore) && (
+                  {/* Performance: a mix of other values with arbitrary weights */}
+                  {isMeasured(p.performanceScore) && (
                   <div className="bg-muted/40 rounded-lg p-1 sm:p-1.5">
                     <div className="flex items-center justify-between mb-0.5 text-[9px] sm:text-[10px]">
                       <span className="text-muted-foreground font-medium">Performance</span>

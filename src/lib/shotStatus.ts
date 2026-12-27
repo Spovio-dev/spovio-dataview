@@ -1,4 +1,5 @@
 import type { ShotStatus, ShotStatusKey } from '@/types/analytics';
+import { SHOW_UNCERTAIN } from '@/lib/displayMode';
 
 /**
  * Display of a shot's status (backend: spovio_metrics/shots.py SHOT_STATUS).
@@ -53,7 +54,21 @@ export const TRAJECTORY_COLOR: Record<ShotStatusKey, string> = {
 const ALWAYS_SHOWN = new Set<ShotStatusKey>(['retour_direct', 'rebond_sol', 'balle_au_filet', 'directe_vitre']);
 
 export function visibleStatuses(values: Partial<ShotStatus> | null | undefined): ShotStatusKey[] {
-  return SHOT_STATUS_ORDER.filter((k) => ALWAYS_SHOWN.has(k) || (values?.[k] ?? 0) > 0);
+  return SHOT_STATUS_ORDER.filter((k) => (k !== 'incertain' || SHOW_UNCERTAIN)
+    && (ALWAYS_SHOWN.has(k) || (values?.[k] ?? 0) > 0));
+}
+
+/** Shots drawn on the courts (Heatmap, Trajectoires): not a missed 1st serve
+ *  whose kind of fault the AI did not see (a seen net / glass / out serve is
+ *  drawn under that status); "Non déterminé" only when uncertainty is shown. */
+export function isShownStatus(type: string): boolean {
+  if (type === 'faute_service') return false;
+  return SHOW_UNCERTAIN || type !== 'incertain';
+}
+
+/** Statuses listed in the court legends: those drawn on the courts. */
+export function courtStatuses(values: Partial<ShotStatus> | null | undefined): ShotStatusKey[] {
+  return visibleStatuses(values).filter(isShownStatus);
 }
 
 export function statusLabel(type: string): string {

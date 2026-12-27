@@ -6,13 +6,14 @@ import type { AnalyticsPlayer } from '../PlayerSelector';
 import { MetricCard } from '../MetricCard';
 import { InfoPopup } from '../InfoPopup';
 import { SECTION_INFO } from '../sectionInfo';
+import { SHOW_UNCERTAIN } from '@/lib/displayMode';
 import { UncertainPointsNote } from '../UncertainPointsNote';
 import type { MatchAnalytics } from '@/types/analytics';
 
 interface BarDatum { name: string; value: number; color: string }
 
 function withUncertain(bars: BarDatum[], uncertainPct?: number): BarDatum[] {
-  return uncertainPct ? [...bars, { name: 'Non déterminés', value: uncertainPct, color: '#94A3B8' }] : bars;
+  return uncertainPct && SHOW_UNCERTAIN ? [...bars, { name: 'Non déterminés', value: uncertainPct, color: '#94A3B8' }] : bars;
 }
 
 interface ContributionTabProps {

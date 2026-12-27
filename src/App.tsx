@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import ErrorBoundary from "@/components/ErrorBoundary";
+import { DisplayModeGuard } from "@/components/DisplayModeGuard";
 
 const CsvUpload = lazy(() => import("./pages/CsvUpload"));
 const MatchAnalytics = lazy(() => import("./pages/MatchAnalytics"));
@@ -24,6 +25,7 @@ const App = () => (
       <Toaster />
       <Sonner />
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <DisplayModeGuard />
         <ErrorBoundary>
           <Suspense fallback={<PageLoader />}>
             <Routes>
