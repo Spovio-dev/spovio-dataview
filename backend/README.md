@@ -136,6 +136,13 @@ curl -X POST http://127.0.0.1:5000/api/match/upload \
   at: coverage folds his positions into his own half, and the shot direction
   (drive / centre / backhand side) mirrors x for a hitter in the far half. The
   landing dots stay where the ball landed.
+- Left and right: a player in the low half (y < 10) facing the net has his
+  right on the small x side; in the high half, on the large x side
+  (`RIGHT_IS_LOW_X_IN_LOW_HALF`). Checked on the videos and on the 1st serve
+  of each game, always served from the right (33 of 33 on LIONSadokAttia1).
+  The shot direction "to the right" (`drive_side_pct`) follows it, and the
+  app's court drawings show the player's half seen from behind him, so the
+  right-side player is drawn on the right.
 - The targeting score only counts balls landing in the opponents' half.
 - The Team tab's sprints are the Intensity tab's sprints. The effort split is
   the mean of the shares of shots, distance and sprints. A share of no shots or
@@ -168,6 +175,14 @@ curl -X POST http://127.0.0.1:5000/api/match/upload \
 - A return whose height over the net was not measured gets no return type
   (it is not counted as flat); a missing mean height is `null`.
 - `serve_player` may be written `J3`, `3` or `3.0`.
+- Match without sound (`spovio_metrics/nosound.py`): the AI needs the hit
+  sound to validate a hit, so when no candidate has a sound and none is a
+  hit, the hits are the candidates it rejected for the sound alone (ball and
+  swing seen), one per stroke (same player within 15 frames, best score).
+  `hits_source` is then `"no_sound"` (not shown in the app). On a match
+  with sound, this rule finds about 87 % of the AI's hits and gives the same
+  winner on 93 % of the points. A match whose sound was heard but with no hit
+  is left without hits.
 
 ## Code layout
 

@@ -362,6 +362,23 @@ def test_shot_direction_is_the_same_from_both_ends():
     assert far["target_map"][0]["x"] == 1.5
 
 
+def test_shot_direction_is_read_from_the_hitter_s_right():
+    """Facing the net from the low half, the hitter's right is the small x
+    (the 1st serve of each game, always served from the right, stands there:
+    33 of 33 on LIONSadokAttia1).  "Vers la droite" is drive_side_pct."""
+    from spovio_metrics.shots import compute_shots
+
+    def aim(hit_xy, bounce_xy):
+        hits, seq = _one_shot("J1", hit_xy, bounce_xy)
+        return compute_shots(hits, "J1", seq)["hit_aiming"]
+
+    to_right = {"drive_side_pct": 100.0, "backhand_side_pct": 0.0, "center_pct": 0.0}
+    assert aim((5.0, 3.0), (1.5, 14.0)) == to_right    # low half -> small x
+    assert aim((5.0, 17.0), (8.5, 6.0)) == to_right    # high half -> large x
+    # counter-test: the other way is to his left
+    assert aim((5.0, 3.0), (8.5, 14.0))["backhand_side_pct"] == 100.0
+
+
 def test_sprints_ignore_one_frame_tracking_jumps():
     from spovio_metrics.intensity import _detect_sprints
 
@@ -650,3 +667,30 @@ def test_heatmap_replay_follows_the_player_over_time():
     # counter-test: a player never tracked has no replay
     assert heatmap_replay(pf, "J2", duration_s=30.0) is None
     assert heatmap_replay(pf.assign(x_m=np.nan), "J1", duration_s=30.0) is None
+
+
+def test_missed_first_serve_gets_the_kind_the_ai_saw():
+    """A missed 1st serve is a sure fault; the ball the AI saw end it gives
+    its kind even on a doubtful detection (glass at floor level), so the
+    views show it as a glass / net ball.  Only an unseen kind (the ball seen
+    landing in) stays "faute_service"."""
+    from spovio_metrics.shots import shot_calls
+
+    hits = pd.DataFrame({
+        "frame": [100], "t_s": [4.0], "event": ["player_hit"], "player": ["J1"],
+        "X": [3.0], "Y": [1.0], "in_rally": [True],
+    })
+    seq = EventSeq(hits)
+
+    def call(end_kind, sure):
+        fault = {"hit_positions": [0], "end_kind": end_kind, "sure": sure, "server": "J1"}
+        return shot_calls(seq, [], "J1", [fault])[0]
+
+    assert call("wall", False) == "directe_vitre"
+    assert call("wall", True) == "directe_vitre"
+    assert call("net", True) == "balle_au_filet"
+    assert call("own_side", True) == "balle_au_filet"
+    assert call("out", False) == "dehors"
+    # counter-test: the AI saw the serve land in: the kind of fault is unknown
+    assert call("winner", True) == "faute_service"
+    assert call("missed_hit", False) == "faute_service"

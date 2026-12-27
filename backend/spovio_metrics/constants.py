@@ -34,6 +34,12 @@ SURFACE_MIN_S = 0.5
 # Heatmap replay: time spent in each cell of the player's own half (0.5 m
 # cells, as for the surface), in HEAT_REPLAY_BINS equal slices of the video
 HEAT_REPLAY_BINS = 60
+
+# Handedness of the AI's court frame: a player in the low half (y < NET_Y)
+# facing the net has his right on the small x side (in the high half, on the
+# large x side).  Checked on the videos and on the 1st serve of each game
+# (always served from the right): 33 of 33 on LIONSadokAttia1.
+RIGHT_IS_LOW_X_IN_LOW_HALF = True
 # Intensity buckets (m/s)
 INTENSITY_LOW = 1.5
 INTENSITY_HIGH = 3.5

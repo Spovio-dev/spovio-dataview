@@ -58,8 +58,11 @@ def shot_calls(
             continue
         f = missed_serve.get(k)
         if f is not None:
-            sure_kind = f["sure"] and f["end_kind"] in SHOT_ERRORS
-            calls[k] = _ERROR_STATUS[f["end_kind"]] if sure_kind else "faute_service"
+            # The fault is sure (the same player served again); the ball the
+            # AI saw end it (net, own side, glass, out) gives its kind, even
+            # on a doubtful detection.  Only an unseen kind stays
+            # "faute_service" (the ball was seen landing in, or nothing).
+            calls[k] = _ERROR_STATUS.get(f["end_kind"], "faute_service")
             continue
         shot = judge_shot(seq, k, team)
         o = last.get(k)
@@ -145,12 +148,13 @@ def compute_shots(
     possession_pct = round(total / team_hits_total * 100, 1) if team_hits_total else None
 
     # --- hit aiming (from target_map X positions, seen by the hitter) ---
-    # A player facing the other way has his drive side at the other x: the
+    # Facing the net from the low half, the hitter's right is the small x
+    # (RIGHT_IS_LOW_X_IN_LOW_HALF); from the high half it is the large x: the
     # same shot gets the same direction from both ends of the court.
     if target_map:
         aim_x = [t["x"] if t["hitter_half"] == "low" else COURT_WIDTH - t["x"] for t in target_map]
-        drive = sum(1 for x in aim_x if x > 6.5)
-        backhand = sum(1 for x in aim_x if x < 3.5)
+        drive = sum(1 for x in aim_x if x < 3.5)       # to his right
+        backhand = sum(1 for x in aim_x if x > 6.5)    # to his left
         center = len(target_map) - drive - backhand
         aim = _pct_parts({"drive": drive, "backhand": backhand, "center": center})
         hit_aiming = {

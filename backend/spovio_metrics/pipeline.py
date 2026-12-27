@@ -19,6 +19,7 @@ from .rallies import (
     select_match_rallies,
     split_first_serve_faults,
 )
+from .nosound import hits_without_sound, sound_was_missing
 from .shots import compute_shots
 from .summary import _compute_targeting_score, compute_radar, compute_summary
 from .team import compute_team, compute_team_coordination
@@ -157,6 +158,12 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
     if pf is None or hits is None:
         raise ValueError("players_frames and hits_events CSVs are required")
 
+    # Without the match sound the AI validates no hit: take them from its
+    # candidates (ball + swing seen), flagged as less sure
+    hits_source = "ai"
+    if sound_was_missing(hits):
+        hits = hits_without_sound(hits)
+        hits_source = "no_sound"
     hits = _prepare_hits(hits, events)
     rallies = _add_far_team_rallies(rallies, serves_all, pf)
 
@@ -345,6 +352,8 @@ def compute_all(csvs: dict[str, pd.DataFrame]) -> dict:
             "team": team_data,
             "match_stats": compute_match_stats(outcomes, second_serves),
             "point_confidence": compute_point_confidence(outcomes),
+            # "no_sound": the hits were chosen without the match sound
+            "hits_source": hits_source,
             "summary": summary_data,
             "enriched": enriched_data,
             "radar": radar_data,

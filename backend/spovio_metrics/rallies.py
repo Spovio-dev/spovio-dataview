@@ -186,7 +186,9 @@ def ball_in_play_s(rallies: pd.DataFrame | None, seq: EventSeq) -> float:
 
 
 def _serve_side(fidx: FrameIndex, server: str, frame: float) -> str | None:
-    """Side ("R" / "L") the server stands on at the serve, from his position."""
+    """Half of the width (x) the server stands in at the serve: "R" for
+    x >= 5, "L" below.  Only compared between two serves (same or other
+    side), so it does not depend on which side is the server's right."""
     nearby = fidx.window(server, frame - 10, frame + 10)
     if nearby.empty:
         return None
